@@ -52,7 +52,7 @@ The database holds the full registry; the contract holds the evidence that makes
 | API      | NestJS 11, TypeORM with reviewed SQL migrations, PostgreSQL 17, viem, class-validator, Helmet, rate limiting |
 | Web      | Next.js 16 (App Router, Server Components), React 19, Tailwind CSS 4, strict TypeScript                      |
 | Shared   | `@landreg/contracts`: generated ABI, deployment addresses and constants used by both apps                    |
-| Tooling  | pnpm workspaces, ESLint 9, Prettier, `forge fmt`, GitHub Actions                                             |
+| Tooling  | pnpm workspaces, ESLint 9, Prettier, `forge fmt`                                                             |
 
 ## Repository layout
 
