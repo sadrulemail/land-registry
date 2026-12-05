@@ -15,7 +15,7 @@ contracts/broadcast/*/31337/
 contracts/deployments/31337.json
 
 # runtime data
-storage/
+/storage/
 apps/api/storage/
 .chain/
 coverage/
