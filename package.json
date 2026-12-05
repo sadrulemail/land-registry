@@ -1,0 +1,36 @@
+{
+  "name": "land-registry",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Blockchain property and land registry: parcel ownership history, tamper-evident document records and transfer audit trails.",
+  "license": "MIT",
+  "author": "Sadrul Alom",
+  "packageManager": "pnpm@10.34.9",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "db:up": "docker compose up -d postgres",
+    "db:down": "docker compose down",
+    "chain": "node scripts/chain.mjs",
+    "contracts:build": "node scripts/forge.mjs build",
+    "contracts:test": "node scripts/forge.mjs test",
+    "contracts:fmt": "node scripts/forge.mjs fmt",
+    "deploy:local": "node scripts/deploy.mjs --network anvil",
+    "abi": "node scripts/export-abi.mjs && pnpm --filter @landreg/contracts build",
+    "build": "pnpm --filter @landreg/contracts build && pnpm --filter \"./apps/*\" build",
+    "dev": "pnpm --parallel --filter \"./apps/*\" dev",
+    "migrate": "pnpm --filter @landreg/api migration:run",
+    "seed": "pnpm --filter @landreg/api seed",
+    "test": "pnpm contracts:test && pnpm --filter \"./apps/*\" test",
+    "typecheck": "pnpm --filter @landreg/contracts --filter \"./apps/*\" typecheck",
+    "lint": "pnpm --filter \"./apps/*\" lint",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "@types/node": "^22.18.0",
+    "prettier": "^3.6.2",
+    "typescript": "~5.9.3"
+  }
+}
