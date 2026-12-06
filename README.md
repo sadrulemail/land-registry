@@ -7,10 +7,27 @@ Bangladeshi land records describe them (district, upazila, mouza, JL number, sur
 The registry database is anchored to a smart contract, so any later change to a record, a document or the audit log can
 be detected.
 
+**সংক্ষেপে:** ভূমি রেজিস্ট্রি লেজার বাংলাদেশের জমির মালিকানার ইতিহাস, দলিলের রেকর্ড ও হস্তান্তরের নিরীক্ষা লগ
+এমনভাবে রাখে যে পরে কোনো রেকর্ড বদলালে তা ধরা পড়ে। এটি সাব-রেজিস্ট্রি ও ভূমি অফিস, আইনজীবী ও দলিল লেখক, আবাসন
+প্রতিষ্ঠান এবং নিরীক্ষকদের জন্য। জমি নথিভুক্ত হয় ভূমি রেকর্ডের মতো করেই: জেলা, উপজেলা, মৌজা, জে.এল. নম্বর, জরিপ,
+দাগ ও খতিয়ান। পাশে থাকে নামজারি, ভূমি উন্নয়ন কর (দাখিলা), দায়-দেনা ও বিধিনিষেধ, আর প্রতিটি জমির স্বত্ব যাচাই
+প্রতিবেদন। পুরো অ্যাপ বাংলা ও ইংরেজিতে চলে।
+
 > **Legal notice.** Blockchain records alone do not establish legal ownership. This system keeps _evidence_ of
 > ownership and transactions. In Bangladesh, title rests on deeds registered under the Registration Act 1908, the
 > government's record of rights (khatian), and the courts when it is disputed. The application shows this notice
 > wherever ownership is displayed.
+
+![Sign-in page in Bangla, listing the demo accounts](docs/screenshots/sign-in-bn.png)
+
+## Screenshots
+
+| A plot in Savar, Dhaka                                                                                         | Title search report                                                                                   |
+| -------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| ![Plot page in Bangla: ownership history, mutation, land tax and plot details](docs/screenshots/parcel-bn.png) | ![Title search report in Bangla, blocked by an active mortgage](docs/screenshots/title-report-bn.png) |
+| Ownership history, mutation (namjari), land development tax and the plot's particulars, in Bangla.             | A plot in Shibganj, Bogura, blocked by an active bank mortgage; ready to print.                       |
+| ![The same plot page in English](docs/screenshots/parcel-en.png)                                               | ![Public document verification in Bangla, showing an exact match](docs/screenshots/verify-bn.png)     |
+| The same plot in English: one click in the header switches language.                                           | Public verification: the deed is fingerprinted in the browser and matched on the ledger.              |
 
 ## What it does
 
@@ -76,13 +93,13 @@ The database holds the full registry; the contract holds the evidence that makes
 
 ## Tech stack
 
-| Layer    | Technology                                                                                                   |
-| -------- | ------------------------------------------------------------------------------------------------------------ |
-| Contract | Solidity 0.8.28, OpenZeppelin AccessControl + Pausable, Foundry (unit, fuzz and invariant tests)             |
-| API      | NestJS 11, TypeORM with reviewed SQL migrations, PostgreSQL 17, viem, class-validator, Helmet, rate limiting |
-| Web      | Next.js 16 (App Router, Server Components), React 19, Tailwind CSS 4, strict TypeScript                      |
-| Shared   | `@landreg/contracts`: generated ABI, deployment addresses and constants used by both apps                    |
-| Tooling  | pnpm workspaces, ESLint 9, Prettier, `forge fmt`                                                             |
+| Layer    | Technology                                                                                                                                                              |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Contract | Solidity 0.8.28, OpenZeppelin AccessControl + Pausable, Foundry (unit, fuzz and invariant tests)                                                                        |
+| API      | NestJS 11, TypeORM with reviewed SQL migrations, PostgreSQL 17, viem, class-validator, Helmet, rate limiting                                                            |
+| Web      | Next.js 16 (App Router, Server Components), React 19, Tailwind CSS 4, strict TypeScript; Bangla and English from one typed dictionary, Noto Sans and Noto Serif Bengali |
+| Shared   | `@landreg/contracts`: generated ABI, deployment addresses and constants used by both apps                                                                               |
+| Tooling  | pnpm workspaces, ESLint 9, Prettier, `forge fmt`                                                                                                                        |
 
 ## Repository layout
 
@@ -95,7 +112,7 @@ packages/
   contracts/    ABI, deployment addresses and shared constants (generated from Foundry output)
 contracts/      Foundry project: LandRegistry.sol, tests, deploy script
 scripts/        Node helpers: run Foundry, start the local chain, deploy, export the ABI
-docs/           Architecture notes
+docs/           Architecture notes and the README screenshots
 ```
 
 ## Getting started
@@ -199,6 +216,15 @@ administrator. The API enforces every rule; the web app mirrors them only to hid
 | `pnpm migrate`        | Applies database migrations (`pnpm --filter @landreg/api migration:revert` undoes the last) |
 | `pnpm abi`            | Regenerates `@landreg/contracts` after a contract change                                    |
 
+What the tests cover:
+
+- **Contract (Foundry):** every rule and its revert, fuzzed inputs, and invariants over random call sequences.
+- **API (Jest):** transfer and role policies; the mutation, land tax and encumbrance rules and the report's findings
+  and verdict; NID, birth registration, passport, e-TIN and mobile number rules; Bangla digit and Unicode
+  normalisation; request validation; the plot key and metadata fingerprint; the audit chain and integrity checks.
+- **Web (`node:test`):** permissions, every form `pattern` compiled with the `v` flag as browsers do, area
+  conversion, the Bangla calendar, Bangla and English formatting, and that the two dictionaries have the same keys.
+
 ## Going to production
 
 This repository runs end to end locally. A production deployment also needs:
@@ -213,6 +239,13 @@ This repository runs end to end locally. A production deployment also needs:
    never rotate the pepper. Serve over HTTPS with `NODE_ENV=production`, which marks the session cookie `Secure`.
 5. **Operations.** Back up PostgreSQL and the document store together, anchor audit checkpoints on a schedule, and alert
    on log lines containing `RECONCILIATION REQUIRED`.
+6. **Reference data.** Replace the free-text upazila with the official list of upazilas and their geocodes, so a
+   spelling difference cannot split one plot into two.
+7. **Official land records.** The registry keeps its own copies of khatians, mutation decisions and dakhilas. Before a
+   registry office relies on them, reconcile them with the land offices' own records and online services (mutation,
+   land development tax and certified khatian copies).
+8. **Personal data.** Encrypt the database and backups at rest; identity numbers are stored in plain text so that
+   authorised staff can read them (see [SECURITY.md](SECURITY.md)).
 
 ## Licence
 

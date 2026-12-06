@@ -268,10 +268,13 @@ export default async function ParcelPage({ params }: PageProps<'/parcels/[id]'>)
                       {partyName(parcel.currentOwner, locale)}
                     </Link>
                   ),
+                  // The other script's name beneath: the deed's English one, or the khatian's Bangla one.
                   hint:
-                    locale === 'bn' && parcel.currentOwner.nameBn
-                      ? parcel.currentOwner.displayName
-                      : undefined,
+                    locale === 'bn'
+                      ? parcel.currentOwner.nameBn
+                        ? parcel.currentOwner.displayName
+                        : undefined
+                      : (parcel.currentOwner.nameBn ?? undefined),
                 },
                 { label: t.parcel.kind, value: t.enums.partyKind[parcel.currentOwner.kind] },
                 { label: t.plot.ownedSince, value: f.date(parcel.ownedSince) },
