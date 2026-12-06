@@ -3,12 +3,13 @@
 import { type FormEvent, useRef, useState } from 'react';
 import { Button, Field, FormError, Input, Select } from '@/components/ui';
 import { api } from '@/lib/client-api';
-import { humanize } from '@/lib/format';
+import { useI18n } from '@/lib/i18n/client';
 import { ROLE_ORGANIZATION_KINDS, signsOnLedger } from '@/lib/permissions';
 import { ORGANIZATION_KINDS, type Organization, ROLES, type Role } from '@/lib/types';
 import { useSubmit } from '@/lib/use-submit';
 
 export function CreateUserForm({ organizations }: { organizations: Organization[] }) {
+  const { t } = useI18n();
   const formRef = useRef<HTMLFormElement>(null);
   const [role, setRole] = useState<Role | ''>('');
   const { pending, error, submit } = useSubmit();
@@ -42,18 +43,14 @@ export function CreateUserForm({ organizations }: { organizations: Organization[
   return (
     <form ref={formRef} onSubmit={onSubmit} className="space-y-4">
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Full name" htmlFor="user-name">
+        <Field label={t.admin.fullName} htmlFor="user-name">
           <Input id="user-name" name="name" required minLength={2} maxLength={120} autoComplete="off" />
         </Field>
-        <Field label="Email" htmlFor="user-email">
+        <Field label={t.admin.email} htmlFor="user-email">
           <Input id="user-email" name="email" type="email" required maxLength={254} autoComplete="off" />
         </Field>
       </div>
-      <Field
-        label="Initial password"
-        htmlFor="user-password"
-        hint="At least 12 characters. Share it with the user securely."
-      >
+      <Field label={t.admin.initialPassword} htmlFor="user-password" hint={t.admin.passwordHint}>
         <Input
           id="user-password"
           name="password"
@@ -66,7 +63,7 @@ export function CreateUserForm({ organizations }: { organizations: Organization[
         />
       </Field>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Role" htmlFor="user-role">
+        <Field label={t.admin.role} htmlFor="user-role">
           <Select
             id="user-role"
             required
@@ -74,16 +71,16 @@ export function CreateUserForm({ organizations }: { organizations: Organization[
             onChange={(event) => setRole(event.target.value as Role | '')}
           >
             <option value="" disabled>
-              Choose…
+              {t.common.choose}
             </option>
             {ROLES.map((value) => (
               <option key={value} value={value}>
-                {humanize(value)}
+                {t.enums.role[value]}
               </option>
             ))}
           </Select>
         </Field>
-        <Field label="Organisation" htmlFor="user-organization">
+        <Field label={t.admin.organisation} htmlFor="user-organization">
           <Select
             id="user-organization"
             name="organizationId"
@@ -93,7 +90,7 @@ export function CreateUserForm({ organizations }: { organizations: Organization[
             disabled={!role}
           >
             <option value="" disabled>
-              {role ? 'Choose…' : 'Choose a role first'}
+              {role ? t.common.choose : t.admin.chooseRoleFirst}
             </option>
             {eligible.map((organization) => (
               <option key={organization.id} value={organization.id}>
@@ -104,11 +101,7 @@ export function CreateUserForm({ organizations }: { organizations: Organization[
         </Field>
       </div>
       {needsKey && (
-        <Field
-          label="Signing key reference"
-          htmlFor="user-signer"
-          hint="The name of this user's key in the signing service's configuration, e.g. SIGNER_KEY_REGISTRAR_3. Never the key itself."
-        >
+        <Field label={t.admin.signingKeyRef} htmlFor="user-signer" hint={t.admin.signingKeyHint}>
           <Input
             id="user-signer"
             name="signerKeyRef"
@@ -121,7 +114,7 @@ export function CreateUserForm({ organizations }: { organizations: Organization[
         </Field>
       )}
       <Button type="submit" loading={pending}>
-        Create account
+        {t.admin.createAccount}
       </Button>
       <FormError message={error} />
     </form>
@@ -129,6 +122,7 @@ export function CreateUserForm({ organizations }: { organizations: Organization[
 }
 
 export function UserStatusToggle({ userId, isActive }: { userId: string; isActive: boolean }) {
+  const { t } = useI18n();
   const { pending, error, submit } = useSubmit();
   return (
     <>
@@ -142,7 +136,7 @@ export function UserStatusToggle({ userId, isActive }: { userId: string; isActiv
           })
         }
       >
-        {isActive ? 'Deactivate' : 'Reactivate'}
+        {isActive ? t.admin.deactivate : t.admin.reactivate}
       </Button>
       {error && <span className="text-xs text-red-700">{error}</span>}
     </>
@@ -150,6 +144,7 @@ export function UserStatusToggle({ userId, isActive }: { userId: string; isActiv
 }
 
 export function CreateOrganizationForm() {
+  const { t } = useI18n();
   const formRef = useRef<HTMLFormElement>(null);
   const { pending, error, submit } = useSubmit();
 
@@ -166,10 +161,10 @@ export function CreateOrganizationForm() {
 
   return (
     <form ref={formRef} onSubmit={onSubmit} className="space-y-3">
-      <p className="text-sm font-medium text-stone-800">Add an organisation</p>
+      <p className="text-sm font-medium text-stone-800">{t.admin.addOrganisation}</p>
       <div className="flex flex-col gap-2 sm:flex-row">
         <label htmlFor="org-name" className="sr-only">
-          Name
+          {t.admin.name}
         </label>
         <Input
           id="org-name"
@@ -177,24 +172,24 @@ export function CreateOrganizationForm() {
           required
           minLength={2}
           maxLength={120}
-          placeholder="Name"
+          placeholder={t.admin.name}
           autoComplete="off"
         />
         <label htmlFor="org-kind" className="sr-only">
-          Kind
+          {t.admin.kind}
         </label>
         <Select id="org-kind" name="kind" required defaultValue="" className="sm:max-w-44">
           <option value="" disabled>
-            Kind…
+            {t.admin.kindPlaceholder}
           </option>
           {ORGANIZATION_KINDS.map((kind) => (
             <option key={kind} value={kind}>
-              {humanize(kind)}
+              {t.enums.organizationKind[kind]}
             </option>
           ))}
         </Select>
         <Button type="submit" variant="secondary" loading={pending}>
-          Add
+          {t.admin.add}
         </Button>
       </div>
       <FormError message={error} />

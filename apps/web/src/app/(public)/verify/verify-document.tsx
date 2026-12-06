@@ -6,7 +6,9 @@ import { Hash } from '@/components/hash';
 import { Alert, Button, Card, CardBody, DetailList, FormError, Input, cx } from '@/components/ui';
 import { api, errorMessage } from '@/lib/client-api';
 import { normalizeSha256, sha256Hex } from '@/lib/file-hash';
-import { formatBytes, formatDateTime, humanize } from '@/lib/format';
+import { humanize } from '@/lib/format';
+import { useI18n } from '@/lib/i18n/client';
+import { plotPlace, plotTitle } from '@/lib/plot';
 import type { DocumentVerification } from '@/lib/types';
 
 interface Checked {
@@ -16,6 +18,7 @@ interface Checked {
 }
 
 export function VerifyDocument() {
+  const { t } = useI18n();
   const inputId = useId();
   const [pending, startTransition] = useTransition();
   const [dragging, setDragging] = useState(false);
@@ -31,7 +34,7 @@ export function VerifyDocument() {
         setChecked({ fileName: file?.name ?? null, fileSize: file?.size ?? null, result });
       } catch (caught) {
         setChecked(null);
-        setError(errorMessage(caught));
+        setError(errorMessage(caught, t));
       }
     });
   }
@@ -42,7 +45,7 @@ export function VerifyDocument() {
     try {
       lookUp(await sha256Hex(file), file);
     } catch {
-      setError('This browser could not read the file. Try again, or paste its SHA-256 fingerprint instead.');
+      setError(t.verify.unreadable);
     }
   }
 
@@ -56,7 +59,7 @@ export function VerifyDocument() {
     event.preventDefault();
     const sha256 = normalizeSha256(pasted);
     if (!sha256) {
-      setError('A SHA-256 fingerprint is 64 hexadecimal characters (0–9, a–f).');
+      setError(t.verify.invalidHash);
       return;
     }
     lookUp(sha256, null);
@@ -82,10 +85,8 @@ export function VerifyDocument() {
             )}
           >
             <Upload className="h-7 w-7 text-brand-700" aria-hidden />
-            <span className="mt-3 text-sm font-semibold text-stone-900">Choose a file or drop it here</span>
-            <span className="mt-1 text-xs text-stone-500">
-              PDF, PNG, JPEG or TIFF. It is read locally and not uploaded.
-            </span>
+            <span className="mt-3 text-sm font-semibold text-stone-900">{t.verify.choose}</span>
+            <span className="mt-1 text-xs text-stone-500">{t.verify.chooseNote}</span>
             <input
               id={inputId}
               type="file"
@@ -99,22 +100,26 @@ export function VerifyDocument() {
 
           <form onSubmit={onPaste} className="flex flex-col gap-2 sm:flex-row">
             <label htmlFor="sha256" className="sr-only">
-              SHA-256 fingerprint
+              {t.verify.pasteLabel}
             </label>
             <Input
               id="sha256"
               value={pasted}
               onChange={(event) => setPasted(event.target.value)}
-              placeholder="…or paste a SHA-256 fingerprint"
+              placeholder={t.verify.pastePlaceholder}
               spellCheck={false}
               autoComplete="off"
               className="font-mono text-[13px]"
             />
             <Button type="submit" variant="secondary" disabled={!pasted.trim()}>
-              Look up
+              {t.verify.lookUp}
             </Button>
           </form>
-          {pending && <p className="text-sm text-stone-500">Checking the registry and the ledger…</p>}
+          {pending && (
+            <p role="status" className="text-sm text-stone-500">
+              {t.verify.checking}
+            </p>
+          )}
           <FormError message={error} />
         </CardBody>
       </Card>
@@ -125,23 +130,27 @@ export function VerifyDocument() {
 }
 
 function VerificationResult({ checked }: { checked: Checked }) {
+  const { t, f } = useI18n();
   const { result, fileName, fileSize } = checked;
+  // The ledger stores the type as text; show the translated name when it is one this registry knows.
+  const ledgerType = (docType: string) =>
+    (t.enums.documentType as Record<string, string>)[docType] ?? humanize(docType);
   const subject = fileName ? (
     <>
       <span className="font-medium">{fileName}</span>
-      {fileSize !== null && <span className="text-stone-500"> ({formatBytes(fileSize)})</span>}
+      {fileSize !== null && <span className="text-stone-500"> ({f.bytes(fileSize)})</span>}
     </>
   ) : (
-    'This fingerprint'
+    t.verify.thisFingerprint
   );
 
   if (!result.anchored) {
     return (
       <Card>
         <CardBody className="space-y-4">
-          <Alert tone="warning" title="No record of this exact file">
-            {subject} does not match any document anchored on the ledger. A file that differs by even one byte
-            has a completely different fingerprint, so a re-scanned or re-saved copy will not match.
+          <Alert tone="warning" title={t.verify.noRecordTitle}>
+            {subject}
+            {t.verify.noRecordText}
           </Alert>
           <DetailList
             className="-mx-5"
@@ -156,47 +165,49 @@ function VerificationResult({ checked }: { checked: Checked }) {
   return (
     <Card>
       <CardBody className="space-y-4">
-        <Alert tone="success" title="Exact match found">
-          {subject} is byte-for-byte identical to a document anchored on the ledger
-          {ledger ? ` on ${formatDateTime(ledger.recordedAt)}` : ''}.
+        <Alert tone="success" title={t.verify.matchTitle}>
+          {subject}
+          {t.verify.matchText(ledger ? f.dateTime(ledger.recordedAt) : null)}
         </Alert>
         <div className="grid gap-6 md:grid-cols-2">
           <section aria-labelledby="registry-record">
             <h2 id="registry-record" className="flex items-center gap-2 text-sm font-semibold text-stone-900">
-              <FileSearch className="h-4 w-4 text-brand-700" aria-hidden /> Registry record
+              <FileSearch className="h-4 w-4 text-brand-700" aria-hidden /> {t.verify.registryRecord}
             </h2>
             {registry ? (
               <DetailList
                 className="-mx-5 mt-2"
                 items={[
-                  { label: 'Document type', value: humanize(registry.docType) },
+                  { label: t.verify.documentType, value: t.enums.documentType[registry.docType] },
                   {
-                    label: 'Parcel',
-                    value: `${registry.parcel.jurisdiction} · ${registry.parcel.titleNumber}`,
+                    label: t.verify.plot,
+                    value: plotTitle(registry.parcel, t, f),
+                    hint: plotPlace(registry.parcel, t, f),
                   },
-                  { label: 'Anchored', value: formatDateTime(registry.anchoredAt) },
-                  { label: 'Ledger transaction', value: <Hash value={registry.anchoredTxHash} /> },
-                  { label: 'Block', value: registry.anchoredBlock.toLocaleString('en-GB') },
+                  { label: t.verify.anchored, value: f.dateTime(registry.anchoredAt) },
+                  {
+                    label: t.verify.ledgerTransaction,
+                    value: <Hash value={registry.anchoredTxHash} label={t.common.copyTransaction} />,
+                  },
+                  { label: t.verify.block, value: f.count(registry.anchoredBlock) },
                 ]}
               />
             ) : (
-              <p className="mt-2 text-sm text-stone-600">
-                The ledger holds this fingerprint, but this registry has no document record for it.
-              </p>
+              <p className="mt-2 text-sm text-stone-600">{t.verify.noRegistryRecord}</p>
             )}
           </section>
           {ledger && (
             <section aria-labelledby="ledger-record">
               <h2 id="ledger-record" className="flex items-center gap-2 text-sm font-semibold text-stone-900">
-                <CircleCheck className="h-4 w-4 text-brand-700" aria-hidden /> Ledger record
+                <CircleCheck className="h-4 w-4 text-brand-700" aria-hidden /> {t.verify.ledgerRecord}
               </h2>
               <DetailList
                 className="-mx-5 mt-2"
                 items={[
-                  { label: 'Document type', value: humanize(ledger.docType) },
-                  { label: 'Parcel ledger id', value: <Hash value={ledger.parcelOnchainId} /> },
-                  { label: 'Recorded by', value: <Hash value={ledger.recordedBy} keep={4} /> },
-                  { label: 'Recorded', value: formatDateTime(ledger.recordedAt) },
+                  { label: t.verify.documentType, value: ledgerType(ledger.docType) },
+                  { label: t.verify.parcelLedgerId, value: <Hash value={ledger.parcelOnchainId} /> },
+                  { label: t.verify.recordedBy, value: <Hash value={ledger.recordedBy} keep={4} /> },
+                  { label: t.verify.recorded, value: f.dateTime(ledger.recordedAt) },
                 ]}
               />
             </section>
@@ -207,8 +218,8 @@ function VerificationResult({ checked }: { checked: Checked }) {
           items={[{ label: 'SHA-256', value: <Hash value={result.sha256} full /> }]}
         />
         <p className="flex items-start gap-2 text-xs text-stone-500">
-          <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />A match proves the file has not changed
-          since it was anchored. It does not prove who owns the property.
+          <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
+          {t.verify.matchNote}
         </p>
       </CardBody>
     </Card>

@@ -10,9 +10,15 @@ const RULES = {
   'party.create': ['REGISTRAR', 'CONVEYANCER'],
   'party.erase': ['ADMIN'],
   'party.seeContact': ['ADMIN', 'REGISTRAR', 'CONVEYANCER'],
+  'party.searchById': ['ADMIN', 'REGISTRAR', 'CONVEYANCER'],
   'transfer.initiate': ['CONVEYANCER'],
   'transfer.approve': ['REGISTRAR'],
   'transfer.cancelAny': ['REGISTRAR'],
+  'mutation.apply': ['REGISTRAR', 'CONVEYANCER'],
+  'mutation.decide': ['REGISTRAR'],
+  'landTax.record': ['REGISTRAR', 'CONVEYANCER'],
+  'landTax.void': ['REGISTRAR'],
+  'encumbrance.manage': ['REGISTRAR'],
   'audit.read': ['ADMIN', 'REGISTRAR', 'AUDITOR'],
   'audit.checkpoint': ['REGISTRAR'],
   'users.read': ['ADMIN', 'AUDITOR'],
@@ -25,19 +31,22 @@ export function can(role: Role, permission: Permission): boolean {
   return (RULES[permission] as readonly Role[]).includes(role);
 }
 
+export type NavKey = 'overview' | 'parcels' | 'transfers' | 'parties' | 'audit' | 'admin';
+
 export interface NavItem {
   href: string;
-  label: string;
+  /** Key of the item's label in the dictionaries' `nav` section. */
+  key: NavKey;
   permission?: Permission;
 }
 
 const NAV: readonly NavItem[] = [
-  { href: '/', label: 'Overview' },
-  { href: '/parcels', label: 'Parcels' },
-  { href: '/transfers', label: 'Transfers' },
-  { href: '/parties', label: 'Parties' },
-  { href: '/audit', label: 'Audit log', permission: 'audit.read' },
-  { href: '/admin', label: 'Administration', permission: 'users.read' },
+  { href: '/', key: 'overview' },
+  { href: '/parcels', key: 'parcels' },
+  { href: '/transfers', key: 'transfers' },
+  { href: '/parties', key: 'parties' },
+  { href: '/audit', key: 'audit', permission: 'audit.read' },
+  { href: '/admin', key: 'admin', permission: 'users.read' },
 ];
 
 export function navFor(role: Role): NavItem[] {
@@ -57,11 +66,3 @@ export const ROLE_ORGANIZATION_KINDS: Readonly<Record<Role, readonly Organizatio
 export function signsOnLedger(role: Role): boolean {
   return role === 'REGISTRAR' || role === 'CONVEYANCER';
 }
-
-export const ROLE_DESCRIPTIONS: Readonly<Record<Role, string>> = {
-  ADMIN: 'Manages organisations and user accounts.',
-  REGISTRAR: 'Registers parcels, approves transfers and anchors the audit log.',
-  CONVEYANCER: 'Records parties and documents and initiates transfers.',
-  AGENT: 'Reviews ownership history and documents for due diligence.',
-  AUDITOR: 'Reviews everything, including the audit log and its ledger checkpoints.',
-};

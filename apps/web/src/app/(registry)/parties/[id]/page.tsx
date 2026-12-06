@@ -5,9 +5,11 @@ import { notFound } from 'next/navigation';
 import { cache } from 'react';
 import { Hash } from '@/components/hash';
 import { Alert, Card, CardBody, CardHeader, DetailList, EmptyState, PageHeader } from '@/components/ui';
-import { formatArea, formatDate, formatDateTime, humanize } from '@/lib/format';
+import { partyName } from '@/lib/i18n/dictionaries';
+import { getI18n } from '@/lib/i18n/server';
 import { isUuid } from '@/lib/navigation';
 import { can } from '@/lib/permissions';
+import { plotPlace, plotTitle } from '@/lib/plot';
 import { apiGet, requireMe } from '@/lib/server-api';
 import type { Page, Parcel, Party } from '@/lib/types';
 import { EraseParty } from './erase-party';
@@ -19,61 +21,86 @@ const getParty = cache(async (id: string) => {
 
 export async function generateMetadata({ params }: PageProps<'/parties/[id]'>): Promise<Metadata> {
   const party = await getParty((await params).id);
-  return { title: party.displayName };
+  const { t, locale } = await getI18n();
+  return { title: party.erased ? t.common.personalDataErased : partyName(party, locale) };
 }
 
 export default async function PartyPage({ params }: PageProps<'/parties/[id]'>) {
   const { id } = await params;
-  const [me, party] = await Promise.all([requireMe(), getParty(id)]);
+  const [me, party, { t, f, locale }] = await Promise.all([requireMe(), getParty(id), getI18n()]);
   const parcels = await apiGet<Page<Parcel>>(`/parcels?ownerPartyId=${id}&pageSize=100`);
   const contactVisible = can(me.role, 'party.seeContact');
+  const hidden = <span className="text-stone-500">{t.common.hiddenForRole}</span>;
+  const contact = (value: string | null) => (contactVisible ? (value ?? '—') : hidden);
+  const person = party.kind === 'PERSON';
 
   return (
     <>
       <PageHeader
-        back={{ href: '/parties', label: 'Parties' }}
-        eyebrow={humanize(party.kind)}
-        title={party.displayName}
+        back={{ href: '/parties', label: t.nav.parties }}
+        eyebrow={t.enums.partyKind[party.kind]}
+        title={partyName(party, locale)}
+        description={locale === 'bn' && party.nameBn ? party.displayName : (party.nameBn ?? undefined)}
         actions={can(me.role, 'party.erase') && !party.erased ? <EraseParty partyId={party.id} /> : undefined}
       />
 
       {party.erased && (
-        <Alert tone="info" title="Personal data erased" className="mb-6">
-          This party&apos;s name and contact details were erased on {formatDateTime(party.erasedAt)}. The
-          pseudonymous ledger reference is kept, so ownership history stays complete without identifying
-          anyone.
+        <Alert tone="info" title={t.common.personalDataErased} className="mb-6">
+          {t.party.erasedText(f.dateTime(party.erasedAt))}
         </Alert>
       )}
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <div className="min-w-0 space-y-6">
           <Card>
-            <CardHeader icon={UserRound} title="Details" />
+            <CardHeader icon={UserRound} title={t.party.detailsTitle} />
             <DetailList
               items={[
-                { label: 'Kind', value: humanize(party.kind) },
+                { label: t.partyForm.kind, value: t.enums.partyKind[party.kind] },
+                { label: t.partyForm.displayName, value: party.displayName },
+                { label: t.partyForm.nameBn, value: party.nameBn ?? '—' },
+                ...(person
+                  ? [
+                      {
+                        label: t.report.guardian,
+                        value:
+                          party.guardianName && party.guardianRelation
+                            ? `${t.enums.guardianRelation[party.guardianRelation]}: ${party.guardianName}`
+                            : '—',
+                      },
+                    ]
+                  : []),
                 {
-                  label: 'Contact email',
-                  value: contactVisible ? (
-                    (party.contactEmail ?? '—')
-                  ) : (
-                    <span className="text-stone-500">Hidden for your role</span>
-                  ),
+                  label: t.partyForm.idType,
+                  value:
+                    party.idType && party.idNumber ? (
+                      <>
+                        {t.enums.idType[party.idType]}:{' '}
+                        <span className="font-mono text-[13px]">{f.digits(party.idNumber)}</span>
+                      </>
+                    ) : (
+                      '—'
+                    ),
+                  hint: !contactVisible && party.idNumber ? t.party.maskedHint : undefined,
                 },
-                { label: 'Recorded', value: formatDateTime(party.createdAt) },
+                { label: t.partyForm.tin, value: contact(party.tin && f.digits(party.tin)) },
+                { label: t.partyForm.phone, value: contact(party.phone) },
+                { label: t.partyForm.postalAddress, value: contact(party.postalAddress) },
+                { label: t.partyForm.contactEmail, value: contact(party.contactEmail) },
+                { label: t.party.recorded, value: f.dateTime(party.createdAt) },
                 {
-                  label: 'Ledger reference',
+                  label: t.parcel.ledgerReference,
                   value: <Hash value={party.ref} full />,
-                  hint: 'A keyed hash of the party id. It identifies the party on the ledger without revealing who they are.',
+                  hint: t.party.ledgerReferenceHint,
                 },
               ]}
             />
           </Card>
 
           <Card>
-            <CardHeader icon={LandPlot} title="Parcels recorded against this party" />
+            <CardHeader icon={LandPlot} title={t.party.parcelsTitle} />
             {parcels.items.length === 0 ? (
-              <EmptyState icon={LandPlot} title="No parcels at present" />
+              <EmptyState icon={LandPlot} title={t.party.noParcels} />
             ) : (
               <ul className="divide-y divide-stone-100">
                 {parcels.items.map((parcel) => (
@@ -84,12 +111,14 @@ export default async function PartyPage({ params }: PageProps<'/parties/[id]'>) 
                     >
                       <span className="min-w-0">
                         <span className="block text-sm font-medium text-stone-900">
-                          {parcel.jurisdiction} · {parcel.titleNumber}
+                          {plotTitle(parcel, t, f)}
                         </span>
-                        <span className="block truncate text-sm text-stone-600">{parcel.address}</span>
+                        <span className="block truncate text-sm text-stone-600">
+                          {plotPlace(parcel, t, f)}
+                        </span>
                       </span>
                       <span className="text-xs text-stone-500">
-                        {humanize(parcel.landUse)} · {formatArea(parcel.areaSqM)}
+                        {t.enums.landUse[parcel.landUse]} · {f.area(parcel.areaDecimals)}
                       </span>
                     </Link>
                   </li>
@@ -100,14 +129,11 @@ export default async function PartyPage({ params }: PageProps<'/parties/[id]'>) 
         </div>
 
         <Card className="self-start">
-          <CardHeader icon={ShieldCheck} title="Privacy" />
+          <CardHeader icon={ShieldCheck} title={t.party.privacyTitle} />
           <CardBody className="space-y-3 text-sm text-stone-600">
-            <p>Names and contact details are kept off the ledger, which cannot forget.</p>
-            <p>
-              On a valid erasure request an administrator can erase them here. Erasure is refused while the
-              party still owns a parcel or is part of a pending transfer.
-            </p>
-            <p className="text-xs text-stone-500">Recorded {formatDate(party.createdAt)}.</p>
+            {t.party.privacy.map((paragraph) => (
+              <p key={paragraph}>{paragraph}</p>
+            ))}
           </CardBody>
         </Card>
       </div>

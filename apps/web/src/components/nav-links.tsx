@@ -2,7 +2,6 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import type { NavItem } from '@/lib/permissions';
 import { cx } from './ui';
 
 function isActive(pathname: string, href: string): boolean {
@@ -10,10 +9,11 @@ function isActive(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-export function NavLinks({ items }: { items: NavItem[] }) {
+/** The main navigation. Labels arrive translated: dictionaries hold functions, which cannot cross to the client. */
+export function NavLinks({ items, label }: { items: { href: string; label: string }[]; label: string }) {
   const pathname = usePathname();
   return (
-    <nav aria-label="Main" className="-mb-px overflow-x-auto">
+    <nav aria-label={label} className="-mb-px overflow-x-auto">
       <ul className="flex gap-1">
         {items.map((item) => {
           const active = isActive(pathname, item.href);

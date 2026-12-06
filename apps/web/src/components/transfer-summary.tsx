@@ -1,11 +1,23 @@
 import { ArrowRight } from 'lucide-react';
 import Link from 'next/link';
-import { formatDate } from '@/lib/format';
+import type { Formatter } from '@/lib/format';
+import { type Dictionary, partyName } from '@/lib/i18n/dictionaries';
+import { plotTitle } from '@/lib/plot';
 import type { Transfer } from '@/lib/types';
 import { TransferStatusBadge, cx } from './ui';
 
 /** Approvals given against approvals required, as a row of segments plus "1/2". */
-export function ApprovalMeter({ count, required }: { count: number; required: number }) {
+export function ApprovalMeter({
+  count,
+  required,
+  t,
+  f,
+}: {
+  count: number;
+  required: number;
+  t: Dictionary;
+  f: Formatter;
+}) {
   return (
     <span className="inline-flex items-center gap-1.5 text-xs text-stone-600 tabular-nums">
       <span className="flex gap-0.5" aria-hidden>
@@ -17,18 +29,19 @@ export function ApprovalMeter({ count, required }: { count: number; required: nu
         ))}
       </span>
       <span>
-        {count}/{required}
-        <span className="sr-only"> approvals</span>
+        {f.count(count)}/{f.count(required)}
+        <span className="sr-only"> {t.common.approvals}</span>
       </span>
     </span>
   );
 }
 
-export function PartyFlow({ from, to }: { from: string; to: string }) {
+export function PartyFlow({ from, to, toLabel }: { from: string; to: string; toLabel: string }) {
   return (
     <span className="inline-flex min-w-0 items-center gap-1.5">
       <span className="truncate">{from}</span>
-      <ArrowRight className="h-3.5 w-3.5 shrink-0 text-stone-400" aria-label="to" />
+      <ArrowRight className="h-3.5 w-3.5 shrink-0 text-stone-400" aria-hidden />
+      <span className="sr-only"> {toLabel} </span>
       <span className="truncate">{to}</span>
     </span>
   );
@@ -38,9 +51,13 @@ export function PartyFlow({ from, to }: { from: string; to: string }) {
 export function TransferListItem({
   transfer,
   showParcel = true,
+  t,
+  f,
 }: {
   transfer: Transfer;
   showParcel?: boolean;
+  t: Dictionary;
+  f: Formatter;
 }) {
   return (
     <li>
@@ -50,30 +67,40 @@ export function TransferListItem({
       >
         <div className="min-w-0">
           <p className="text-sm font-medium text-stone-900">
-            Transfer #{transfer.onchainId}
+            {t.transfers.number(f.digits(transfer.onchainId))}
             {showParcel && (
               <span className="font-normal text-stone-500">
                 {' '}
-                · {transfer.parcel.jurisdiction} {transfer.parcel.titleNumber}
+                · {plotTitle(transfer.parcel, t, f)},{' '}
+                {t.plot.mouza(transfer.parcel.mouza, f.digits(transfer.parcel.jlNumber))}
               </span>
             )}
           </p>
           <p className="mt-0.5 flex text-sm text-stone-600">
-            <PartyFlow from={transfer.from.displayName} to={transfer.to.displayName} />
+            <PartyFlow
+              from={partyName(transfer.from, f.locale)}
+              to={partyName(transfer.to, f.locale)}
+              toLabel={t.common.to}
+            />
           </p>
         </div>
         <div className="flex items-center gap-3">
           {transfer.status === 'PENDING' ? (
-            <ApprovalMeter count={transfer.approvals.length} required={transfer.approvalsRequired} />
+            <ApprovalMeter
+              count={transfer.approvals.length}
+              required={transfer.approvalsRequired}
+              t={t}
+              f={f}
+            />
           ) : (
             // A completed transfer is dated by its legal completion date; a cancelled one by when it was cancelled.
             <span className="text-xs text-stone-500">
               {transfer.status === 'COMPLETED'
-                ? `Completed ${formatDate(transfer.completionDate)}`
-                : `Cancelled ${formatDate(transfer.closedAt)}`}
+                ? t.transfers.completedOn(f.date(transfer.completionDate))
+                : t.transfers.cancelledOn(f.date(transfer.closedAt))}
             </span>
           )}
-          <TransferStatusBadge status={transfer.status} />
+          <TransferStatusBadge status={transfer.status} label={t.enums.transferStatus[transfer.status]} />
         </div>
       </Link>
     </li>

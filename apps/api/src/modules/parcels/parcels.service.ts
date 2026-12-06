@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { hexToString } from 'viem';
 import { Brackets, DataSource, IsNull, Repository } from 'typeorm';
+import { toAsciiDigits } from '../../common/bangla';
 import { asBytes32, digestToBytes32, parcelOnchainId, sha256Hex } from '../../common/crypto';
 import { escapeLike, lockRow } from '../../common/db';
 import { conflict, notFound, unprocessable } from '../../common/http-errors';
@@ -12,12 +13,13 @@ import { todayIso } from '../../common/validation';
 import { AuditService } from '../audit/audit.service';
 import { ChainService } from '../chain/chain.service';
 import { RegistryDocument } from '../documents/registry-document.entity';
+import { loadLandRecordSummary } from '../land-records/land-record-summary';
 import { PartiesService } from '../parties/parties.service';
 import { DocumentStore } from '../storage/document-store';
 import { Transfer, TransferStatus } from '../transfers/transfer.entity';
 import { compareDocument, compareParcel } from './integrity';
 import { OwnershipRecord, OwnershipSource } from './ownership-record.entity';
-import { parcelMetadataHash } from './parcel-metadata';
+import { type ParcelDetails, parcelMetadataHash, plotKey } from './parcel-metadata';
 import { Parcel } from './parcel.entity';
 import type { ParcelListQueryDto, RegisterParcelDto, UpdateParcelDto } from './parcels.dto';
 import {
@@ -46,21 +48,35 @@ export class ParcelsService {
     private readonly store: DocumentStore,
   ) {}
 
-  /** Records an existing registered title on the ledger, with its current owner. */
+  /** Records a plot and its current owner on the ledger, as the khatian and the deeds show them. */
   async register(dto: RegisterParcelDto, context: RequestContext): Promise<ParcelView> {
     const signer = requireSigner(context.user);
     if (dto.ownedSince > todayIso()) {
       throw unprocessable('DATE_IN_FUTURE', 'The ownership start date cannot be in the future.');
     }
-    if (await this.parcels.existsBy({ jurisdiction: dto.jurisdiction, titleNumber: dto.titleNumber })) {
+    const details: ParcelDetails = {
+      districtCode: dto.districtCode,
+      upazila: dto.upazila,
+      mouza: dto.mouza,
+      jlNumber: dto.jlNumber,
+      surveyType: dto.surveyType,
+      dagNumber: dto.dagNumber,
+      khatianNumber: dto.khatianNumber,
+      address: dto.address,
+      areaDecimals: dto.areaDecimals,
+      landUse: dto.landUse,
+      landClass: dto.landClass ?? null,
+    };
+    const key = plotKey(details);
+    if (await this.parcels.existsBy({ plotKey: key })) {
       throw conflict(
         'PARCEL_ALREADY_REGISTERED',
-        `Title ${dto.titleNumber} in ${dto.jurisdiction} is already registered.`,
+        `Dag ${dto.dagNumber} (${dto.surveyType}) of JL ${dto.jlNumber}, ${dto.upazila} is already registered.`,
       );
     }
     const owner = await this.parties.requireActive(dto.ownerPartyId);
-    const onchainId = parcelOnchainId(dto.jurisdiction, dto.titleNumber);
-    const metadataHash = parcelMetadataHash(dto);
+    const onchainId = parcelOnchainId(key);
+    const metadataHash = parcelMetadataHash(details);
 
     const receipt = await this.chain.registerParcel(
       signer.ref,
@@ -72,12 +88,9 @@ export class ParcelsService {
       this.dataSource.transaction(async (manager) => {
         const created = await manager.save(
           manager.create(Parcel, {
-            jurisdiction: dto.jurisdiction,
-            titleNumber: dto.titleNumber,
+            ...details,
+            plotKey: key,
             onchainId,
-            address: dto.address,
-            areaSqM: dto.areaSqM,
-            landUse: dto.landUse,
             currentOwnerId: owner.id,
             metadataHash,
             registeredTxHash: receipt.txHash,
@@ -103,8 +116,8 @@ export class ParcelsService {
             entityType: 'PARCEL',
             entityId: created.id,
             details: {
-              jurisdiction: dto.jurisdiction,
-              titleNumber: dto.titleNumber,
+              plotKey: key,
+              khatianNumber: dto.khatianNumber,
               ownerPartyId: owner.id,
               ownedSince: dto.ownedSince,
               metadataHash,
@@ -119,7 +132,7 @@ export class ParcelsService {
     return toParcelView({ ...parcel, currentOwner: owner });
   }
 
-  /** Corrects descriptive details and re-anchors their fingerprint. */
+  /** Corrects descriptive details and re-anchors their fingerprint. The plot's identity never changes. */
   async update(id: string, dto: UpdateParcelDto, context: RequestContext): Promise<ParcelView> {
     const signer = requireSigner(context.user);
     return this.dataSource.transaction(async (manager) => {
@@ -129,9 +142,12 @@ export class ParcelsService {
         throw conflict('STALE_RECORD', 'Someone else changed this parcel. Reload it and try again.');
       }
       const next = {
+        mouza: dto.mouza ?? parcel.mouza,
+        khatianNumber: dto.khatianNumber ?? parcel.khatianNumber,
         address: dto.address ?? parcel.address,
-        areaSqM: dto.areaSqM ?? parcel.areaSqM,
+        areaDecimals: dto.areaDecimals ?? parcel.areaDecimals,
         landUse: dto.landUse ?? parcel.landUse,
+        landClass: dto.landClass === undefined ? parcel.landClass : dto.landClass || null,
       };
       const changed = (Object.keys(next) as (keyof typeof next)[]).filter((key) => next[key] !== parcel[key]);
       if (changed.length === 0) throw unprocessable('NO_CHANGES', 'The details are already as given.');
@@ -163,22 +179,31 @@ export class ParcelsService {
     const builder = this.parcels
       .createQueryBuilder('parcel')
       .innerJoinAndSelect('parcel.currentOwner', 'owner')
-      .orderBy('parcel.jurisdiction', 'ASC')
-      .addOrderBy('parcel.titleNumber', 'ASC')
+      .orderBy('parcel.districtCode', 'ASC')
+      .addOrderBy('parcel.upazila', 'ASC')
+      .addOrderBy('parcel.jlNumber', 'ASC')
+      .addOrderBy('parcel.dagNumber', 'ASC')
       .skip(query.skip)
       .take(query.pageSize);
     if (query.search) {
-      const pattern = `%${escapeLike(query.search)}%`;
+      // Numbers are stored with ASCII digits; names and addresses as typed. Match both spellings.
+      const patterns = {
+        pattern: `%${escapeLike(query.search)}%`,
+        asciiPattern: `%${escapeLike(toAsciiDigits(query.search))}%`,
+      };
       builder.andWhere(
         new Brackets((where) => {
           where
-            .where('parcel.titleNumber ILIKE :pattern', { pattern })
-            .orWhere('parcel.address ILIKE :pattern', { pattern });
+            .where('parcel.plotKey ILIKE :asciiPattern', patterns)
+            .orWhere('parcel.khatianNumber ILIKE :asciiPattern', patterns)
+            .orWhere('parcel.mouza ILIKE :pattern', patterns)
+            .orWhere('parcel.address ILIKE :pattern', patterns);
         }),
       );
     }
-    if (query.jurisdiction)
-      builder.andWhere('parcel.jurisdiction = :jurisdiction', { jurisdiction: query.jurisdiction });
+    if (query.districtCode)
+      builder.andWhere('parcel.districtCode = :district', { district: query.districtCode });
+    if (query.surveyType) builder.andWhere('parcel.surveyType = :survey', { survey: query.surveyType });
     if (query.ownerPartyId) builder.andWhere('parcel.currentOwnerId = :owner', { owner: query.ownerPartyId });
     const [parcels, total] = await builder.getManyAndCount();
     return toPage(parcels.map(toParcelView), total, query);
@@ -186,16 +211,18 @@ export class ParcelsService {
 
   async get(id: string): Promise<ParcelDetailView> {
     const parcel = await this.findOrFail(id);
-    const [current, pending, documentCount] = await Promise.all([
+    const [current, pending, documentCount, records] = await Promise.all([
       this.ownership.findOneBy({ parcelId: id, supersededAt: IsNull() }),
       this.transfers.findOneBy({ parcelId: id, status: TransferStatus.Pending }),
       this.documents.countBy({ parcelId: id }),
+      loadLandRecordSummary(this.dataSource.manager, id),
     ]);
     return {
       ...toParcelView(parcel),
       ownedSince: current?.effectiveFrom ?? null,
       pendingTransferId: pending?.id ?? null,
       documentCount,
+      records,
     };
   }
 

@@ -11,6 +11,7 @@ import { todayIso } from '../../common/validation';
 import { AuditService } from '../audit/audit.service';
 import { ChainService, type LedgerReceipt } from '../chain/chain.service';
 import { RegistryDocument } from '../documents/registry-document.entity';
+import { Encumbrance } from '../land-records/encumbrance.entity';
 import { OwnershipRecord, OwnershipSource } from '../parcels/ownership-record.entity';
 import { Parcel } from '../parcels/parcel.entity';
 import { PartiesService } from '../parties/parties.service';
@@ -30,6 +31,11 @@ const VIEW_RELATIONS = { parcel: true, deedDocument: true, initiatedBy: true, ap
 
 function refuse(problem: PolicyProblem | null): void {
   if (problem) throw unprocessable(problem.code, problem.message);
+}
+
+/** Whether an unreleased encumbrance marked as blocking transfers sits on the parcel. */
+function hasBlockingEncumbrance(manager: EntityManager, parcelId: string): Promise<boolean> {
+  return manager.existsBy(Encumbrance, { parcelId, blocksTransfer: true, releasedAt: IsNull() });
 }
 
 /**
@@ -76,6 +82,13 @@ export class TransfersService {
             parcelId: parcel.id,
             status: TransferStatus.Pending,
           }),
+          blockingEncumbrance: await hasBlockingEncumbrance(manager, parcel.id),
+          instrument: {
+            type: dto.instrumentType,
+            number: dto.instrumentNumber,
+            year: dto.instrumentYear,
+            office: dto.issuingOffice,
+          },
           completionDate: dto.completionDate,
           ownedSince: current.effectiveFrom,
           today: todayIso(),
@@ -99,6 +112,10 @@ export class TransfersService {
             fromPartyId: parcel.currentOwnerId,
             toPartyId: toParty.id,
             deedDocumentId: deed.id,
+            instrumentType: dto.instrumentType,
+            instrumentNumber: dto.instrumentNumber ?? null,
+            instrumentYear: dto.instrumentYear ?? null,
+            issuingOffice: dto.issuingOffice ?? null,
             status: TransferStatus.Pending,
             consideration: dto.consideration ?? null,
             currency: dto.currency ?? null,
@@ -124,6 +141,10 @@ export class TransfersService {
               fromPartyId: parcel.currentOwnerId,
               toPartyId: toParty.id,
               deedSha256: deed.sha256,
+              instrumentType: dto.instrumentType,
+              instrumentNumber: dto.instrumentNumber ?? null,
+              instrumentYear: dto.instrumentYear ?? null,
+              issuingOffice: dto.issuingOffice ?? null,
               completionDate: dto.completionDate,
               txHash: receipt.txHash,
             },
@@ -144,6 +165,7 @@ export class TransfersService {
       refuse(
         approvalProblem({
           status: transfer.status,
+          blockingEncumbrance: await hasBlockingEncumbrance(manager, transfer.parcelId),
           initiatorAddress: transfer.initiatedBy.signerAddress,
           approverAddress: signer.address,
           approvedBy: transfer.approvals.map((approval) => approval.approverAddress),
@@ -184,7 +206,14 @@ export class TransfersService {
     await this.dataSource.transaction(async (manager) => {
       const transfer = await this.lockForUpdate(manager, id);
       const required = await this.chain.requiredApprovals();
-      refuse(finalizationProblem(transfer.status, transfer.approvals.length, required));
+      refuse(
+        finalizationProblem(
+          transfer.status,
+          transfer.approvals.length,
+          required,
+          await hasBlockingEncumbrance(manager, transfer.parcelId),
+        ),
+      );
 
       const receipt = await this.chain.finalizeTransfer(signer.ref, transfer.onchainId);
       await persistAfterLedger(this.logger, receipt.txHash, () =>
@@ -260,12 +289,19 @@ export class TransfersService {
     return toTransferView(transfer);
   }
 
+  /**
+   * Locks the transfer, then its parcel: completing a transfer changes the parcel, and an encumbrance
+   * recorded meanwhile (which locks the parcel too) must not slip in between the check and the write.
+   * Every path that locks both takes the transfer first, so the order cannot deadlock.
+   */
   private async lockForUpdate(manager: EntityManager, id: string): Promise<Transfer> {
     if (!(await lockRow(manager, 'transfers', id))) throw notFound('The transfer');
-    return manager.findOneOrFail(Transfer, {
+    const transfer = await manager.findOneOrFail(Transfer, {
       where: { id },
       relations: { initiatedBy: true, approvals: true },
     });
+    await lockRow(manager, 'parcels', transfer.parcelId);
+    return transfer;
   }
 
   /**

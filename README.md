@@ -1,22 +1,26 @@
 # Land Registry Ledger
 
-Property ownership history, tamper-evident document records and transfer audit trails for registry offices, law firms,
-real estate companies and auditors. The registry database is anchored to a smart contract, so any later change to a
-record, a document or the audit log can be detected.
+Land ownership history, tamper-evident document records and transfer audit trails for Bangladesh: sub-registry and
+land offices, law firms (deed writers and advocates), real estate companies and auditors. Plots are recorded the way
+Bangladeshi land records describe them (district, upazila, mouza, JL number, survey, dag and khatian), with mutation
+(namjari), land development tax (dakhila) and encumbrances beside them. The whole interface works in Bangla and English.
+The registry database is anchored to a smart contract, so any later change to a record, a document or the audit log can
+be detected.
 
 > **Legal notice.** Blockchain records alone do not establish legal ownership. This system keeps _evidence_ of
-> ownership and transactions. Legal title is established by the jurisdiction's official land register and by deeds
-> executed under its law. The application shows this notice wherever ownership is displayed.
+> ownership and transactions. In Bangladesh, title rests on deeds registered under the Registration Act 1908, the
+> government's record of rights (khatian), and the courts when it is disputed. The application shows this notice
+> wherever ownership is displayed.
 
 ## What it does
 
-| Who                            | What they can do                                                                                                                               |
-| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Registry office**            | Register parcels against their recorded owner, approve or cancel transfers, correct parcel details, anchor the audit log on the ledger.        |
-| **Law firms (conveyancers)**   | Record parties, upload deeds and plans (their SHA-256 fingerprints are anchored on the ledger), initiate transfers backed by an anchored deed. |
-| **Real estate companies**      | Read ownership history, documents and transfers for due diligence.                                                                             |
-| **Auditors**                   | Read the hash-chained audit log, verify it end to end against the latest ledger checkpoint, review users.                                      |
-| **Anyone (no account needed)** | Check a document at `/verify`: the file is hashed in the browser and only its fingerprint is sent, so the document never leaves the machine.   |
+| Who                            | What they can do                                                                                                                                                                                      |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Registry office**            | Register plots against their recorded owner, approve or cancel transfers, decide mutation cases, record encumbrances and their release, void a wrong tax record, anchor the audit log.                |
+| **Law firms (conveyancers)**   | Record parties, upload deeds, khatians and dakhilas (their SHA-256 fingerprints are anchored on the ledger), initiate transfers backed by an anchored deed, apply for mutation, record land tax paid. |
+| **Real estate companies**      | Read ownership history, documents, transfers and the title search report for due diligence; identity numbers are masked and contact details hidden.                                                   |
+| **Auditors**                   | Read the hash-chained audit log, verify it end to end against the latest ledger checkpoint, review users.                                                                                             |
+| **Anyone (no account needed)** | Check a document at `/verify`: the file is hashed in the browser and only its fingerprint is sent, so the document never leaves the machine.                                                          |
 
 Highlights:
 
@@ -28,6 +32,32 @@ Highlights:
   approving it, require an anchored deed for the same parcel, and allow one pending transfer per parcel.
 - **No personal data on-chain.** Parties appear on the ledger only as HMAC references; documents only as fingerprints.
   An administrator can erase a former party's personal details without breaking any hash.
+
+## Built for Bangladesh
+
+| Area                     | What the registry records and checks                                                                                                                                                                                                                                                                          |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Plot particulars**     | District (ISO 3166-2:BD, all 64, grouped by division), upazila, mouza, JL number, survey (CS, SA, PS, RS, Diara, BS/BRS, City, BDS), dag and khatian numbers, land use and the khatian's land class. The ledger key is built from district, upazila, JL, survey and dag, so one dag can be registered once.   |
+| **Area**                 | Stored in decimals (shatangsho). Forms take decimals, katha, bigha, acres, square feet or square metres and convert as you type; pages show decimals with acres or square feet beside them.                                                                                                                   |
+| **Parties**              | Name in English (as on the deed) and in Bangla (as on the khatian); father's, mother's or husband's name; NID (10, 13 or 17 digits), birth registration (17), passport, RJSC registration or other ID; e-TIN (12 digits); mobile number, stored as +880. One identity number cannot be recorded twice.        |
+| **Deeds**                | Instrument type (sale (saf kabala), gift (heba), heba-bil-ewaz, exchange, partition, inheritance, court decree, government settlement (khas), auction, waqf, other); deed number, year and sub-registry office, required for registered instruments; consideration in BDT.                                    |
+| **Mutation (namjari)**   | Application to the AC (Land) office with case number and date; approval with the new khatian and DCR number, or rejection. After a completed transfer the plot shows "mutation not applied for", then "mutation pending" while a case is open, until the new owner's case is approved.                        |
+| **Land development tax** | One dakhila per Bangla fiscal year (July–June), or an exemption; shows paid, due or years in arrears. A wrong record is voided with a reason, never deleted.                                                                                                                                                  |
+| **Encumbrances**         | Mortgage, court injunction, attachment, pending suit (lis pendens), government acquisition, government claim (khas or vested), lease, pre-emption and others, each with its authority and reference. Those that block a transfer stop one in both the API and the form until a registrar records the release. |
+| **Title search report**  | `/parcels/{id}/report`: verdict (clear, review or blocked) with findings, plot and owner, chain of title with each deed's reference, mutation and tax standing, active encumbrances and the ledger integrity check, laid out for printing.                                                                    |
+| **Language**             | Every screen in Bangla (default) or English, switched from the header and remembered in a cookie. Bangla digits throughout, dates in Bangladesh time with the Bangla calendar date (বঙ্গাব্দ) where it matters, amounts in taka with lakh/crore grouping. API errors are shown in Bangla too.                   |
+| **Input**                | Every number field takes Bangla or ASCII digits; reference numbers are stored with ASCII digits, so either spelling finds the same record. Bengali text is normalised to Unicode NFC before it is compared or hashed.                                                                                         |
+
+Known limits, kept deliberately simple:
+
+- A plot has one recorded owner and one dag. Joint ownership with shares, and plots spanning several dags, are not yet
+  modelled.
+- The upazila is free English text as the land office spells it; a different spelling gives a different plot key.
+- The contract requires a deed-type document for every transfer, so an inheritance (succession certificate or
+  warish certificate) or a court decree is uploaded as the transfer's deed.
+- Katha and bigha use the standard values (1 katha = 720 sq ft, 1 bigha = 20 katha); local measures vary, so forms
+  remind users to check against the deed.
+- Date pickers use the browser's own date format; the dates the app displays follow the chosen language.
 
 ## Architecture at a glance
 
@@ -58,8 +88,9 @@ The database holds the full registry; the contract holds the evidence that makes
 
 ```
 apps/
-  api/          NestJS API: auth, parcels, parties, documents, transfers, audit log, public verification
-  web/          Next.js registry console and public verification page
+  api/          NestJS API: auth, parcels, parties, documents, transfers, land records (mutation, land tax,
+                encumbrances, title search report), audit log, public verification
+  web/          Next.js registry console (Bangla and English) and public verification page
 packages/
   contracts/    ABI, deployment addresses and shared constants (generated from Foundry output)
 contracts/      Foundry project: LandRegistry.sol, tests, deploy script
@@ -104,16 +135,18 @@ Open <http://localhost:3100>. The OpenAPI reference is at <http://localhost:4100
 `pnpm seed` creates these users. Their password is the `SEED_USER_PASSWORD` value in your `.env`. The first
 administrator is created at API start-up from `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD`.
 
-| E-mail                         | Role        | Organisation           |
-| ------------------------------ | ----------- | ---------------------- |
-| `registrar1@registry.test`     | Registrar   | Registry office        |
-| `registrar2@registry.test`     | Registrar   | Registry office        |
-| `conveyancer@lawpartners.test` | Conveyancer | Demo Law Partners LLP  |
-| `conveyancer@estates.test`     | Conveyancer | Demo Estates Ltd       |
-| `agent@estates.test`           | Agent       | Demo Estates Ltd       |
-| `auditor@assurance.test`       | Auditor     | Demo Audit & Assurance |
+| E-mail                         | Name           | Role        | Organisation           |
+| ------------------------------ | -------------- | ----------- | ---------------------- |
+| `registrar1@registry.test`     | Nusrat Jahan   | Registrar   | Land Registry Office   |
+| `registrar2@registry.test`     | Tanvir Hasan   | Registrar   | Land Registry Office   |
+| `conveyancer@lawpartners.test` | Farhana Haque  | Conveyancer | Demo Law Chambers      |
+| `conveyancer@estates.test`     | Rafiqul Islam  | Conveyancer | Demo Properties Ltd    |
+| `agent@estates.test`           | Mahmudul Alam  | Agent       | Demo Properties Ltd    |
+| `auditor@assurance.test`       | Shirin Sultana | Auditor     | Demo Audit & Assurance |
 
-The sign-in page lists these accounts outside production builds only.
+The sign-in page lists these accounts outside production builds only. The seed also records three plots in Savar
+(Dhaka), Gazipur Sadar (Gazipur) and Shibganj (Bogura), each in a different state: one clear, one with a pending sale
+and this year's tax due, one blocked by a bank mortgage. Open their title search reports to see the three verdicts.
 
 ### Starting over
 
@@ -132,12 +165,17 @@ Then repeat the first-run steps from `pnpm db:up`.
 | Permission                         | Admin | Registrar | Conveyancer | Agent | Auditor |
 | ---------------------------------- | :---: | :-------: | :---------: | :---: | :-----: |
 | Read parcels, documents, transfers |   ✓   |     ✓     |      ✓      |   ✓   |    ✓    |
+| Read the title search report       |   ✓   |     ✓     |      ✓      |   ✓   |    ✓    |
 | Register and correct parcels       |       |     ✓     |             |       |         |
 | Record parties, upload documents   |       |     ✓     |      ✓      |       |         |
-| See party contact details          |   ✓   |     ✓     |      ✓      |       |         |
+| See full ID numbers, contacts      |   ✓   |     ✓     |      ✓      |       |         |
+| Search parties by ID number        |   ✓   |     ✓     |      ✓      |       |         |
 | Initiate a transfer                |       |           |      ✓      |       |         |
 | Approve a transfer, cancel any     |       |     ✓     |             |       |         |
 | Cancel a transfer they initiated   |       |           |      ✓      |       |         |
+| Apply for mutation, record tax     |       |     ✓     |      ✓      |       |         |
+| Decide mutation, void a tax record |       |     ✓     |             |       |         |
+| Record and release encumbrances    |       |     ✓     |             |       |         |
 | Read and verify the audit log      |   ✓   |     ✓     |             |       |    ✓    |
 | Anchor an audit checkpoint         |       |     ✓     |             |       |         |
 | Read users                         |   ✓   |           |             |       |    ✓    |

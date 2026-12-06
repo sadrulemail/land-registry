@@ -7,13 +7,14 @@ export function Hash({
   value,
   keep = 6,
   full = false,
-  label = 'Copy',
+  label,
   className,
 }: {
   value: string | null | undefined;
   keep?: number;
   /** Show the whole value, wrapping across lines. */
   full?: boolean;
+  /** What the copy button does, e.g. "Copy transaction"; plain "Copy" when left out. */
   label?: string;
   className?: string;
 }) {

@@ -38,14 +38,21 @@ not legal title**: a matching fingerprint proves a file is unchanged, not who ow
   record-level rules, such as "only the initiating conveyancer or a registrar may cancel".
 - Separation of duties for transfers is enforced by the contract itself: the initiating account cannot approve, and
   each registrar approves once. Each user signs with their own ledger key, so this holds even against the API.
+- Land records follow the same split: conveyancers apply for mutation and record tax paid; only registrars decide a
+  mutation case, void a tax record, or record and release an encumbrance. A blocking encumbrance stops a transfer at
+  initiation, approval and finalisation.
 - Roles are tied to organisation types (for example, only registry-office staff can be registrars), and only
   registrars and conveyancers may hold a signing key.
 
 ### Requests and input
 
-- Rate limits: 300 requests a minute per client address, and 10 sign-in attempts a minute.
+- Rate limits: 300 requests a minute per client address, 10 sign-in attempts a minute, and 20 title search reports a
+  minute (each one re-hashes every stored file of the plot).
 - Every request body is validated against a DTO; unknown properties are rejected, not ignored. Ids in paths must be
   UUIDs, and page sizes are capped at 100.
+- Text is normalised before it is validated, compared or hashed: Unicode NFC for names and places, and Bangla digits
+  to ASCII for reference and identity numbers. Two spellings of the same value therefore cannot slip past a
+  uniqueness check or produce different fingerprints.
 - Cross-site requests: the web app calls the API on its own origin, and the session cookie is `SameSite=Lax`, so other
   sites cannot make authenticated requests. The API's CORS policy allows only `WEB_ORIGIN`.
 - Headers: Helmet on the API. The web app sends `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, a strict
@@ -76,10 +83,14 @@ not legal title**: a matching fingerprint proves a file is unchanged, not who ow
 
 - No personal data goes on-chain. Parties are referenced by `HMAC-SHA256(PARTY_REF_PEPPER, partyId)`; documents only by
   their fingerprint.
-- An administrator can erase a party's name and contact details once they no longer own a parcel or take part in a
-  pending transfer. History and hashes stay valid.
-- Contact details are shown only to administrators, registrars and conveyancers. Free-text notes never enter the
-  permanent audit log.
+- Identity numbers (NID, birth registration, passport) are sensitive. Full numbers, e-TIN and contact details are
+  shown only to administrators, registrars and conveyancers; agents and auditors see the last four characters, in
+  every view including the title search report. Only those three roles may search by identity number.
+- Duplicate identities are found through `id_number_index`, an HMAC of the type and number under the party-reference
+  pepper, so the uniqueness check does not need an index over the numbers themselves.
+- An administrator can erase a party's names, guardian, identity number, e-TIN and contact details once they no longer
+  own a parcel or take part in a pending transfer. History and hashes stay valid.
+- Free-text notes never enter the permanent audit log.
 - Rejected sign-ins are logged with the request id and client address, not the e-mail address entered.
 
 ### Smart contract
@@ -109,3 +120,8 @@ These are deliberate gaps for a first release, listed so they can be planned:
 - **Contract administration** is a single `DEFAULT_ADMIN_ROLE` account. In production, give that role to a multisig
   behind a timelock.
 - **No independent audit.** The contract has not been audited by a third party.
+- **Identity numbers at rest.** They are stored in plain text in PostgreSQL so authorised staff can read them. In
+  production, encrypt the database volume and backups, and consider column-level encryption with keys in a KMS.
+- **Land records are not on the ledger.** Tax receipts and encumbrances are protected by the audit log and its
+  ledger checkpoints, and their supporting files are anchored, but the records themselves are not individually
+  anchored the way parcels, documents and transfers are.

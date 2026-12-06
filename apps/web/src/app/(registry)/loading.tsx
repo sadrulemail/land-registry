@@ -1,7 +1,12 @@
+'use client';
+
+import { useI18n } from '@/lib/i18n/client';
+
 export default function Loading() {
+  const { t } = useI18n();
   return (
     <div role="status" className="animate-pulse space-y-6">
-      <span className="sr-only">Loading…</span>
+      <span className="sr-only">{t.meta.loading}</span>
       <div className="space-y-3">
         <div className="h-3 w-32 rounded bg-stone-200" />
         <div className="h-8 w-72 rounded bg-stone-200" />

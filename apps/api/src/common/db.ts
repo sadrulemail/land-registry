@@ -8,7 +8,7 @@ export const ADVISORY_LOCK = {
   bootstrap: 7_301_002,
 } as const;
 
-type LockableTable = 'parcels' | 'transfers' | 'parties';
+type LockableTable = 'parcels' | 'transfers' | 'parties' | 'mutations' | 'encumbrances' | 'land_tax_payments';
 
 /**
  * Locks one row (SELECT ... FOR UPDATE) until the surrounding transaction ends, so a ledger write and the

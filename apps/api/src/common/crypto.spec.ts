@@ -3,10 +3,12 @@ import {
   bytes32ToDigest,
   canonicalJson,
   digestToBytes32,
+  identityIndex,
   parcelOnchainId,
   partyReference,
   sha256Hex,
 } from './crypto';
+import { keccak256, stringToHex } from 'viem';
 
 describe('sha256Hex', () => {
   it('matches the published test vector for "abc"', () => {
@@ -39,12 +41,35 @@ describe('asciiToBytes32', () => {
 });
 
 describe('parcelOnchainId', () => {
-  it('normalises case and whitespace so the same title always maps to the same id', () => {
-    expect(parcelOnchainId(' gb-mbk ', 'mb-48213 ')).toBe(parcelOnchainId('GB-MBK', 'MB-48213'));
+  it('is the keccak256 of the plot key, so anyone holding the particulars can recompute it', () => {
+    const key = 'BD-13:SAVAR/JL-56/RS/DAG-1234';
+    expect(parcelOnchainId(key)).toBe(keccak256(stringToHex(key)));
+    expect(parcelOnchainId(key)).toMatch(/^0x[0-9a-f]{64}$/);
   });
 
-  it('distinguishes jurisdictions', () => {
-    expect(parcelOnchainId('GB-MBK', 'MB-1')).not.toBe(parcelOnchainId('GB-XYZ', 'MB-1'));
+  it('gives different plots different ids', () => {
+    expect(parcelOnchainId('BD-13:SAVAR/JL-56/RS/DAG-1234')).not.toBe(
+      parcelOnchainId('BD-13:SAVAR/JL-56/BS/DAG-1234'),
+    );
+  });
+});
+
+describe('identityIndex', () => {
+  const pepper = 'pepper-one-xxxxxxxx';
+
+  it('is deterministic for a pepper, type and number', () => {
+    expect(identityIndex(pepper, 'NID', '1234567890')).toBe(identityIndex(pepper, 'NID', '1234567890'));
+    expect(identityIndex(pepper, 'NID', '1234567890')).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('keeps equal numbers of different types, and different peppers, apart', () => {
+    const number = '12345678901234567';
+    expect(identityIndex(pepper, 'NID', number)).not.toBe(
+      identityIndex(pepper, 'BIRTH_REGISTRATION', number),
+    );
+    expect(identityIndex(pepper, 'NID', number)).not.toBe(
+      identityIndex('pepper-two-xxxxxxxx', 'NID', number),
+    );
   });
 });
 

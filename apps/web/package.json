@@ -9,7 +9,7 @@
     "start": "next start -p 3100",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
-    "test": "tsx --test src/lib/file-hash.test.ts src/lib/format.test.ts src/lib/navigation.test.ts src/lib/permissions.test.ts"
+    "test": "tsx --test src/lib/area.test.ts src/lib/bangla-calendar.test.ts src/lib/file-hash.test.ts src/lib/format.test.ts src/lib/i18n/dictionaries.test.ts src/lib/navigation.test.ts src/lib/patterns.test.ts src/lib/permissions.test.ts"
   },
   "dependencies": {
     "@landreg/contracts": "workspace:*",

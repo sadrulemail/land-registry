@@ -3,8 +3,26 @@ import { Column, CreateDateColumn, Entity, PrimaryColumn } from 'typeorm';
 export enum PartyKind {
   Person = 'PERSON',
   Company = 'COMPANY',
+  /** A trust or waqf estate. */
   Trust = 'TRUST',
   Government = 'GOVERNMENT',
+}
+
+/** How Bangladeshi deeds and khatians identify a person: by father's, mother's or husband's name. */
+export enum GuardianRelation {
+  Father = 'FATHER',
+  Mother = 'MOTHER',
+  Husband = 'HUSBAND',
+}
+
+export enum PartyIdType {
+  /** National ID card. */
+  Nid = 'NID',
+  BirthRegistration = 'BIRTH_REGISTRATION',
+  Passport = 'PASSPORT',
+  /** RJSC or other registrar's number, for companies and societies. */
+  CompanyRegistration = 'COMPANY_REGISTRATION',
+  Other = 'OTHER',
 }
 
 /**
@@ -21,8 +39,47 @@ export class Party {
   @Column({ type: 'enum', enum: PartyKind, enumName: 'party_kind' })
   kind: PartyKind;
 
+  /** Name in English, as on the NID or the company's registration. */
   @Column({ name: 'display_name', type: 'text', nullable: true })
   displayName: string | null;
+
+  /** Name in Bangla, as written in deeds and the khatian. */
+  @Column({ name: 'name_bn', type: 'text', nullable: true })
+  nameBn: string | null;
+
+  @Column({ name: 'guardian_name', type: 'text', nullable: true })
+  guardianName: string | null;
+
+  @Column({
+    name: 'guardian_relation',
+    type: 'enum',
+    enum: GuardianRelation,
+    enumName: 'guardian_relation',
+    nullable: true,
+  })
+  guardianRelation: GuardianRelation | null;
+
+  @Column({ name: 'id_type', type: 'enum', enum: PartyIdType, enumName: 'party_id_type', nullable: true })
+  idType: PartyIdType | null;
+
+  /** Normalised identity number (ASCII digits, upper case). Shown in full only to roles that need it. */
+  @Column({ name: 'id_number', type: 'text', nullable: true })
+  idNumber: string | null;
+
+  /** HMAC of type and number (see identityIndex): finds duplicates without making the number searchable. */
+  @Column({ name: 'id_number_index', type: 'char', length: 64, nullable: true, unique: true })
+  idNumberIndex: string | null;
+
+  /** e-TIN, 12 digits. */
+  @Column({ type: 'char', length: 12, nullable: true })
+  tin: string | null;
+
+  /** Mobile number in E.164 form, +8801XXXXXXXXX. */
+  @Column({ type: 'varchar', length: 16, nullable: true })
+  phone: string | null;
+
+  @Column({ name: 'postal_address', type: 'text', nullable: true })
+  postalAddress: string | null;
 
   @Column({ name: 'contact_email', type: 'text', nullable: true })
   contactEmail: string | null;

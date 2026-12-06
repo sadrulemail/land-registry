@@ -1,5 +1,14 @@
 export type AuditEntityType =
-  'USER' | 'ORGANIZATION' | 'PARTY' | 'PARCEL' | 'DOCUMENT' | 'TRANSFER' | 'AUDIT_LOG';
+  | 'USER'
+  | 'ORGANIZATION'
+  | 'PARTY'
+  | 'PARCEL'
+  | 'DOCUMENT'
+  | 'TRANSFER'
+  | 'MUTATION'
+  | 'LAND_TAX'
+  | 'ENCUMBRANCE'
+  | 'AUDIT_LOG';
 
 export const AUDIT_ENTITY_TYPES: readonly AuditEntityType[] = [
   'USER',
@@ -8,6 +17,9 @@ export const AUDIT_ENTITY_TYPES: readonly AuditEntityType[] = [
   'PARCEL',
   'DOCUMENT',
   'TRANSFER',
+  'MUTATION',
+  'LAND_TAX',
+  'ENCUMBRANCE',
   'AUDIT_LOG',
 ];
 
@@ -26,6 +38,13 @@ export type AuditAction =
   | 'TRANSFER_APPROVED'
   | 'TRANSFER_COMPLETED'
   | 'TRANSFER_CANCELLED'
+  | 'MUTATION_APPLIED'
+  | 'MUTATION_APPROVED'
+  | 'MUTATION_REJECTED'
+  | 'LAND_TAX_RECORDED'
+  | 'LAND_TAX_VOIDED'
+  | 'ENCUMBRANCE_RECORDED'
+  | 'ENCUMBRANCE_RELEASED'
   | 'AUDIT_CHECKPOINT_RECORDED';
 
 /**

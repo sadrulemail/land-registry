@@ -1,3 +1,5 @@
+import type { Dictionary } from './i18n/dictionaries';
+
 /** Error from the API, with its stable `code` (e.g. TRANSFER_ALREADY_PENDING) and readable message. */
 export class ApiError extends Error {
   constructor(
@@ -46,12 +48,18 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
   return data as T;
 }
 
-export function errorMessage(error: unknown): string {
+/**
+ * A failure as the reader should see it. Bangla maps the API's stable error codes to Bangla; English
+ * shows the API's own message, which names the field or record involved.
+ */
+export function errorMessage(error: unknown, t: Dictionary): string {
   if (error instanceof ApiError) {
-    if (error.status === 429) return 'Too many requests. Wait a minute, then try again.';
+    if (error.status === 429) return t.errors.tooManyRequests;
+    const translated = t.errors.codes[error.code];
+    if (translated) return translated;
+    if (error.code === 'VALIDATION_FAILED') return t.errors.validation(error.message);
     return error.message;
   }
-  if (error instanceof TypeError)
-    return 'The registry could not be reached. Check your connection and try again.';
-  return 'Something went wrong. Try again.';
+  if (error instanceof TypeError) return t.errors.unreachable;
+  return t.errors.generic;
 }

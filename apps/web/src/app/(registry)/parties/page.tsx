@@ -19,36 +19,43 @@ import {
   Td,
   Th,
 } from '@/components/ui';
-import { formatDate, humanize } from '@/lib/format';
+import { getI18n } from '@/lib/i18n/server';
 import { firstParam, pageParam, withQuery } from '@/lib/navigation';
 import { can } from '@/lib/permissions';
 import { apiGet, requireMe } from '@/lib/server-api';
 import { PARTY_KINDS, type Page, type Party, type PartyKind } from '@/lib/types';
 import { CreatePartyForm } from './create-party-form';
 
-export const metadata: Metadata = { title: 'Parties' };
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getI18n();
+  return { title: t.parties.title };
+}
 
 const PAGE_SIZE = 25;
+/** What the API accepts for an identity search once Bangla digits and spaces are normalised. */
+const ID_SEARCH = /^[A-Za-z0-9০-৯/.\- ]{3,40}$/;
 
 export default async function PartiesPage({ searchParams }: PageProps<'/parties'>) {
   const me = await requireMe();
+  const { t, f } = await getI18n();
   const params = await searchParams;
-  const search = firstParam(params.search)?.slice(0, 100);
+  const search = firstParam(params.search)?.trim().slice(0, 100) || undefined;
   const kindInput = firstParam(params.kind)?.toUpperCase();
   const kind = PARTY_KINDS.find((value): value is PartyKind => value === kindInput);
+  const canSearchById = can(me.role, 'party.searchById');
+  const idInput = canSearchById ? firstParam(params.idNumber)?.trim() : undefined;
+  const idNumber = idInput && ID_SEARCH.test(idInput) ? idInput : undefined;
   const page = pageParam(params.page);
   const result = await apiGet<Page<Party>>(
-    withQuery('/parties', { search, kind, page, pageSize: PAGE_SIZE }),
+    withQuery('/parties', { search, kind, idNumber, page, pageSize: PAGE_SIZE }),
   );
   const showContact = can(me.role, 'party.seeContact');
   const canCreate = can(me.role, 'party.create');
+  const filtered = Boolean(search || kind || idNumber);
 
   return (
     <>
-      <PageHeader
-        title="Parties"
-        description="People and organisations property can be recorded against. Their names and contact details stay in the registry; the ledger only sees a pseudonymous reference."
-      />
+      <PageHeader title={t.parties.title} description={t.parties.description} />
       <div className={canCreate ? 'grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]' : undefined}>
         <Card className="min-w-0">
           <Form
@@ -56,7 +63,7 @@ export default async function PartiesPage({ searchParams }: PageProps<'/parties'
             className="flex flex-wrap items-center gap-2 border-b border-stone-100 px-5 py-4"
           >
             <label htmlFor="search" className="sr-only">
-              Name
+              {t.parties.searchLabel}
             </label>
             <Input
               id="search"
@@ -64,44 +71,61 @@ export default async function PartiesPage({ searchParams }: PageProps<'/parties'
               type="search"
               defaultValue={search}
               maxLength={100}
-              placeholder="Search by name"
-              className="sm:max-w-xs"
+              placeholder={t.parties.searchPlaceholder}
+              title={t.parties.searchLabel}
+              className="sm:max-w-56"
             />
+            {canSearchById && (
+              <>
+                <label htmlFor="idNumber" className="sr-only">
+                  {t.parties.idSearchLabel}
+                </label>
+                <Input
+                  id="idNumber"
+                  name="idNumber"
+                  type="search"
+                  defaultValue={idNumber}
+                  maxLength={40}
+                  placeholder={t.parties.idSearchPlaceholder}
+                  title={t.parties.idSearchLabel}
+                  autoComplete="off"
+                  className="sm:max-w-48"
+                />
+              </>
+            )}
             <label htmlFor="kind" className="sr-only">
-              Kind
+              {t.parties.kind}
             </label>
             <Select id="kind" name="kind" defaultValue={kind ?? ''} className="sm:max-w-40">
-              <option value="">All kinds</option>
+              <option value="">{t.parties.allKinds}</option>
               {PARTY_KINDS.map((value) => (
                 <option key={value} value={value}>
-                  {humanize(value)}
+                  {t.enums.partyKind[value]}
                 </option>
               ))}
             </Select>
             <Button type="submit" variant="secondary">
-              <Search className="h-4 w-4" aria-hidden /> Search
+              <Search className="h-4 w-4" aria-hidden /> {t.common.search}
             </Button>
-            {(search || kind) && (
+            {filtered && (
               <ButtonLink href="/parties" variant="ghost">
-                Clear
+                {t.common.clear}
               </ButtonLink>
             )}
           </Form>
 
           {result.items.length === 0 ? (
-            <EmptyState
-              icon={Users}
-              title={search || kind ? 'No parties match' : 'No parties recorded yet'}
-            />
+            <EmptyState icon={Users} title={filtered ? t.parties.noMatch : t.parties.empty} />
           ) : (
-            <Table caption="Parties">
+            <Table caption={t.parties.caption} minWidth="min-w-[720px]">
               <thead>
                 <tr>
-                  <Th>Name</Th>
-                  <Th>Kind</Th>
-                  <Th>Ledger reference</Th>
-                  {showContact && <Th>Contact</Th>}
-                  <Th>Recorded</Th>
+                  <Th>{t.parties.colName}</Th>
+                  <Th>{t.parties.colKind}</Th>
+                  <Th>{t.parties.colIdentity}</Th>
+                  <Th>{t.parties.colRef}</Th>
+                  {showContact && <Th>{t.parties.colContact}</Th>}
+                  <Th>{t.parties.colRecorded}</Th>
                 </tr>
               </thead>
               <tbody>
@@ -114,18 +138,39 @@ export default async function PartiesPage({ searchParams }: PageProps<'/parties'
                       >
                         {party.displayName}
                       </Link>
+                      {party.nameBn && (
+                        <span lang="bn" className="block text-xs text-stone-500">
+                          {party.nameBn}
+                        </span>
+                      )}
                       {party.erased && (
-                        <Badge className="ml-2" tone="neutral">
-                          Erased
+                        <Badge className="mt-1" tone="neutral">
+                          {t.common.erased}
                         </Badge>
                       )}
                     </Td>
-                    <Td className="text-stone-700">{humanize(party.kind)}</Td>
+                    <Td className="text-stone-700">{t.enums.partyKind[party.kind]}</Td>
+                    <Td className="whitespace-nowrap text-stone-700">
+                      {party.idType && party.idNumber ? (
+                        <>
+                          <span className="block text-xs text-stone-500">{t.enums.idType[party.idType]}</span>
+                          <span className="font-mono text-[12.5px]">{f.digits(party.idNumber)}</span>
+                        </>
+                      ) : (
+                        '—'
+                      )}
+                    </Td>
                     <Td>
                       <Hash value={party.ref} keep={4} />
                     </Td>
-                    {showContact && <Td className="text-stone-700">{party.contactEmail ?? '—'}</Td>}
-                    <Td className="whitespace-nowrap text-stone-500">{formatDate(party.createdAt)}</Td>
+                    {showContact && (
+                      <Td className="text-stone-700">
+                        {party.phone && <span className="block whitespace-nowrap">{party.phone}</span>}
+                        {party.contactEmail && <span className="block">{party.contactEmail}</span>}
+                        {!party.phone && !party.contactEmail && '—'}
+                      </Td>
+                    )}
+                    <Td className="whitespace-nowrap text-stone-500">{f.date(party.createdAt)}</Td>
                   </tr>
                 ))}
               </tbody>
@@ -135,16 +180,15 @@ export default async function PartiesPage({ searchParams }: PageProps<'/parties'
             page={result.page}
             pageSize={result.pageSize}
             total={result.total}
-            href={(target) => withQuery('/parties', { search, kind, page: target })}
+            href={(target) => withQuery('/parties', { search, kind, idNumber, page: target })}
+            t={t}
+            f={f}
           />
         </Card>
 
         {canCreate && (
           <Card className="self-start">
-            <CardHeader
-              title="Record a party"
-              description="Before registering a parcel to them or transferring one."
-            />
+            <CardHeader title={t.parties.recordTitle} description={t.parties.recordDescription} />
             <CardBody>
               <CreatePartyForm />
             </CardBody>

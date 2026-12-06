@@ -49,8 +49,8 @@ describe('search parameters', () => {
 
   it('builds list URLs without empty parameters or page 1', () => {
     assert.equal(
-      withQuery('/parcels', { search: 'harbour', jurisdiction: undefined, page: 1 }),
-      '/parcels?search=harbour',
+      withQuery('/parcels', { search: 'savar', districtCode: undefined, page: 1 }),
+      '/parcels?search=savar',
     );
     assert.equal(withQuery('/transfers', { status: 'PENDING', page: 2 }), '/transfers?status=PENDING&page=2');
     assert.equal(withQuery('/parties', {}), '/parties');

@@ -11,10 +11,12 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import type { ComponentProps, ReactNode } from 'react';
-import { formatCount, humanize } from '@/lib/format';
+import type { Formatter } from '@/lib/format';
+import type { Dictionary } from '@/lib/i18n/dictionaries';
 import type { Role, TransferStatus } from '@/lib/types';
 
 // Presentational building blocks. None of them hold state, so they render in Server and Client Components.
+// They hold no text of their own either: callers pass labels from the reader's dictionary.
 
 export const cx = (...parts: (string | false | null | undefined)[]): string =>
   parts.filter(Boolean).join(' ');
@@ -204,8 +206,8 @@ const TRANSFER_TONES: Record<TransferStatus, BadgeTone> = {
   CANCELLED: 'neutral',
 };
 
-export function TransferStatusBadge({ status }: { status: TransferStatus }) {
-  return <Badge tone={TRANSFER_TONES[status]}>{humanize(status)}</Badge>;
+export function TransferStatusBadge({ status, label }: { status: TransferStatus; label: string }) {
+  return <Badge tone={TRANSFER_TONES[status]}>{label}</Badge>;
 }
 
 const ROLE_TONES: Record<Role, BadgeTone> = {
@@ -216,8 +218,8 @@ const ROLE_TONES: Record<Role, BadgeTone> = {
   AUDITOR: 'neutral',
 };
 
-export function RoleBadge({ role }: { role: Role }) {
-  return <Badge tone={ROLE_TONES[role]}>{humanize(role)}</Badge>;
+export function RoleBadge({ role, label }: { role: Role; label: string }) {
+  return <Badge tone={ROLE_TONES[role]}>{label}</Badge>;
 }
 
 const ALERT_STYLES = {
@@ -266,14 +268,14 @@ export function Alert({
 }
 
 /** A labelled pass/fail mark for integrity and verification results. */
-export function CheckMark({ ok, label }: { ok: boolean; label?: ReactNode }) {
+export function CheckMark({ ok, label }: { ok: boolean; label: ReactNode }) {
   const Icon = ok ? CircleCheck : CircleExclamationPoint;
   return (
     <span
       className={cx('inline-flex items-center gap-1.5 font-medium', ok ? 'text-emerald-700' : 'text-red-700')}
     >
       <Icon className="h-4 w-4 shrink-0" aria-hidden />
-      {label ?? (ok ? 'Matches' : 'Does not match')}
+      {label}
     </span>
   );
 }
@@ -285,18 +287,21 @@ export function EmptyState({
   title,
   description,
   action,
+  titleAs: Title = 'p',
 }: {
   icon: LucideIcon;
   title: ReactNode;
   description?: ReactNode;
   action?: ReactNode;
+  /** 'h1' when the empty state is the whole page, so the page still has a heading. */
+  titleAs?: 'p' | 'h1' | 'h2';
 }) {
   return (
     <div className="flex flex-col items-center px-6 py-12 text-center">
       <div className="flex h-11 w-11 items-center justify-center rounded-full bg-stone-100">
         <Icon className="h-5 w-5 text-stone-500" aria-hidden />
       </div>
-      <p className="mt-3 text-sm font-semibold text-stone-900">{title}</p>
+      <Title className="mt-3 text-sm font-semibold text-stone-900">{title}</Title>
       {description && <p className="mt-1 max-w-sm text-sm text-stone-500">{description}</p>}
       {action && <div className="mt-4">{action}</div>}
     </div>
@@ -398,11 +403,15 @@ export function Pagination({
   pageSize,
   total,
   href,
+  t,
+  f,
 }: {
   page: number;
   pageSize: number;
   total: number;
   href: (page: number) => string;
+  t: Dictionary;
+  f: Formatter;
 }) {
   if (total === 0) return null;
   const pages = Math.max(1, Math.ceil(total / pageSize));
@@ -410,25 +419,21 @@ export function Pagination({
   const last = Math.min(total, page * pageSize);
   return (
     <nav
-      aria-label="Pagination"
-      className="flex items-center justify-between gap-3 px-5 py-3 text-sm text-stone-600"
+      aria-label={t.common.pagination}
+      className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-sm text-stone-600"
     >
-      <p className="tabular-nums">
-        {formatCount(first)}–{formatCount(last)} of {formatCount(total)}
-      </p>
+      <p className="tabular-nums">{t.common.range(f.count(first), f.count(last), f.count(total))}</p>
       {pages > 1 && (
         <div className="flex items-center gap-2">
           {page > 1 && (
             <ButtonLink href={href(page - 1)} variant="secondary" size="sm">
-              <ChevronLeft className="h-4 w-4" aria-hidden /> Previous
+              <ChevronLeft className="h-4 w-4" aria-hidden /> {t.common.previous}
             </ButtonLink>
           )}
-          <span className="tabular-nums">
-            Page {page} of {pages}
-          </span>
+          <span className="tabular-nums">{t.common.pageOf(f.count(page), f.count(pages))}</span>
           {page < pages && (
             <ButtonLink href={href(page + 1)} variant="secondary" size="sm">
-              Next <ChevronRight className="h-4 w-4" aria-hidden />
+              {t.common.next} <ChevronRight className="h-4 w-4" aria-hidden />
             </ButtonLink>
           )}
         </div>
@@ -453,7 +458,8 @@ export function Field({
   label: ReactNode;
   htmlFor: string;
   hint?: ReactNode;
-  optional?: boolean;
+  /** The reader's word for "(optional)", shown after the label of a field that may be left empty. */
+  optional?: string | false;
   children: ReactNode;
   className?: string;
 }) {
@@ -461,7 +467,7 @@ export function Field({
     <div className={className}>
       <label htmlFor={htmlFor} className="mb-1.5 block text-sm font-medium text-stone-800">
         {label}
-        {optional && <span className="ml-1 font-normal text-stone-400">(optional)</span>}
+        {optional && <span className="ml-1 font-normal text-stone-400">{optional}</span>}
       </label>
       {children}
       {hint && (

@@ -32,7 +32,7 @@ flowchart TB
   end
   subgraph API["apps/api (NestJS 11)"]
     G[Guards: rate limit → auth → roles]
-    S[Domain services<br/>parcels · parties · documents · transfers · audit]
+    S[Domain services<br/>parcels · parties · documents · transfers<br/>land records · audit]
     CS[ChainService<br/>the only contract client]
     SR[SignerRegistry]
     DS[DocumentStore]
@@ -60,15 +60,17 @@ flowchart TB
 
 ## What lives where
 
-| Fact              | PostgreSQL                                          | Ledger                                                       |
-| ----------------- | --------------------------------------------------- | ------------------------------------------------------------ |
-| Parcel identity   | Jurisdiction, title number, address, area, land use | `parcelId = keccak256("JURISDICTION:TITLE")`                 |
-| Parcel details    | Full record, optimistic `version`                   | `metadataHash` = SHA-256 of the canonical JSON of the record |
-| Recorded owner    | Party with name and contact details                 | `ownerRef` = HMAC-SHA256(pepper, party id)                   |
-| Ownership history | Every period, with legal and recorded dates         | Events (`ParcelRegistered`, `TransferCompleted`)             |
-| Documents         | File, name, type, size, description                 | SHA-256 fingerprint → parcel, type, recorder, time           |
-| Transfers         | Parties, completion date, consideration, notes      | Status, deed fingerprint, approvals, initiator               |
-| Audit log         | Every entry, hash-chained                           | Periodic checkpoints: head hash and entry count              |
+| Fact                   | PostgreSQL                                                                             | Ledger                                                                                         |
+| ---------------------- | -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Plot identity          | District, upazila, JL number, survey and dag, and the `plot_key` built from them       | `parcelId = keccak256(plotKey)`, e.g. `keccak256("BD-13:SAVAR/JL-56/RS/DAG-1234")`             |
+| Plot details           | Mouza, khatian, address, area in decimals, land use, land class; optimistic `version`  | `metadataHash` = SHA-256 of the canonical JSON of those fields (schema `landreg.parcel.bd.v1`) |
+| Recorded owner         | Party with names, guardian, identity number, e-TIN and contact details                 | `ownerRef` = HMAC-SHA256(pepper, party id)                                                     |
+| Ownership history      | Every period, with legal and recorded dates                                            | Events (`ParcelRegistered`, `TransferCompleted`)                                               |
+| Documents              | File, name, type (deed, khatian, dakhila, mortgage deed …), size, description          | SHA-256 fingerprint → parcel, type, recorder, time                                             |
+| Transfers              | Parties, instrument type, deed number, year and office, completion date, consideration | Status, deed fingerprint, approvals, initiator                                                 |
+| Mutation               | Case number, AC (Land) office, dates, new khatian, DCR number                          | An approval that changes the khatian updates `metadataHash`                                    |
+| Land tax, encumbrances | Every dakhila or exemption per fiscal year; every encumbrance and its release          | Not written directly: covered by audit checkpoints; receipts and orders anchor as documents    |
+| Audit log              | Every entry, hash-chained                                                              | Periodic checkpoints: head hash and entry count                                                |
 
 ## The contract
 
@@ -131,6 +133,48 @@ index (`WHERE superseded_at IS NULL`) guarantees one current owner per parcel, a
 (`WHERE status = 'PENDING'`) guarantees one pending transfer per parcel, so the database enforces the same rules as the
 contract.
 
+## Bangladeshi land records
+
+A registered deed does not finish a transfer in Bangladesh: the buyer must also have the khatian mutated (namjari) at
+the AC (Land) office and keep paying land development tax. The registry keeps both beside each plot, with the
+encumbrances a buyer must know about. The rules live in `apps/api/src/modules/land-records/land-record-status.ts` as
+pure functions with unit tests.
+
+- **Mutation.** One open case per plot. The applicant must be the current owner when the case is decided, and no
+  date may precede the ownership or the application, or lie in the future (Bangladesh time). The plot's mutation state
+  looks only at the current owner's cases since they took title, in this order: `UP_TO_DATE` if one was approved,
+  `PENDING` if one is open, `REJECTED` if one was rejected; with no case, `UP_TO_DATE` for an owner from first
+  registration and `NOT_APPLIED` for one who took title by transfer.
+- **Land development tax.** Fiscal years run July to June; `fiscalYearOf("2026-12-06")` is 2026 (2026-27). One live
+  record per fiscal year, either a dakhila (receipt number required) or an exemption (amount zero). A payment cannot be
+  dated before its fiscal year began. The status is `PAID` when the current year is covered, `DUE` when only the
+  current year is outstanding, `ARREARS` when earlier years are, and `NO_RECORD` when nothing is recorded. A wrong
+  record is voided with a reason; nothing is deleted.
+- **Encumbrances.** Each has a kind, an authority and a reference. Mortgages, injunctions, attachments, acquisitions
+  and government claims block transfers by default; a lis pendens, lease or pre-emption claim only warns. A blocking
+  encumbrance stops a transfer from being initiated, approved or finalised. The API enforces this; the contract does
+  not know about encumbrances. A release records its date, reference and order, and cannot predate the start.
+- **Title search report.** `GET /parcels/:id/report` collects the plot, owner, chain of title, mutation, tax,
+  encumbrances and a live integrity check, then derives findings: `INTEGRITY_FAILED` and `BLOCKING_ENCUMBRANCE` are
+  blockers; a pending transfer, other active encumbrance, mutation not applied, pending or rejected, and tax in arrears
+  or never recorded are warnings; this year's tax due and no anchored khatian copy are notes. Any blocker makes the
+  verdict `BLOCKED`, any warning `REVIEW`, otherwise `CLEAR`. It is rate-limited (20 a minute) because it re-hashes
+  every stored file, and it masks identity numbers for agents and auditors as every other view does.
+
+## Bangladeshi text and identifiers
+
+- **Normalisation before validation.** Text is converted to Unicode NFC, so the same Bengali name typed two ways
+  compares and hashes equal. Reference numbers (dag, khatian, deed, case, receipt) have Bangla digits replaced with
+  ASCII, spaces removed and letters upper-cased, so `১২৩৪/৫` and `1234/5` are the same record. Mobile numbers are
+  stored as `+880…`.
+- **Identity numbers.** NID (10, 13 or 17 digits), birth registration (17), passport, RJSC registration or other.
+  Personal IDs are for people only, company registrations for organisations only, and one number cannot belong to
+  two parties. A guardian (father, mother or husband) can be recorded for a person.
+- **Districts.** The 64 districts by ISO 3166-2:BD code with English and Bangla names and their division, shared by
+  both apps from `@landreg/contracts`.
+- **Today** is the date in `Asia/Dhaka`, so a date entered late in the evening is not rejected as "in the future"
+  on a server that runs in UTC.
+
 ## The audit log
 
 Every change appends an entry inside the same database transaction as the change itself.
@@ -171,7 +215,9 @@ the property, and the page says so.
   someone who knows every party id. The pepper must never change, or existing references stop matching.
 - An administrator can erase a party who no longer owns a parcel and is not part of a pending transfer. Name and
   contact details are cleared; the reference, history and every hash stay valid.
-- Contact details are shown only to administrators, registrars and conveyancers.
+- Contact details, e-TIN and full identity numbers are shown only to administrators, registrars and conveyancers;
+  agents and auditors see the last four characters of an identity number. Only those three roles may search parties
+  by identity number.
 
 ## Web application
 
@@ -180,9 +226,19 @@ the property, and the page says so.
 - **Same-origin API.** The browser calls `/api/v1/...` on the web origin, and Next.js rewrites it to the API. The
   session cookie stays first-party and httpOnly, and no CORS is involved.
 - **`proxy.ts`** sends signed-out visitors to `/login?next=…`. The `next` value is checked against open redirects.
-- **Mutations** go through a small `api()` client and a `useSubmit` hook (pending state, error mapping, refresh).
-- **Forms validate twice.** Inputs carry HTML constraints for fast feedback; the API's validation is authoritative and
-  its messages are shown as they are.
+- **Writes** go through a small `api()` client and a `useSubmit` hook (pending state, error mapping, refresh).
+- **Forms validate twice.** Inputs carry HTML constraints for fast feedback; the API's validation is authoritative.
+  The `pattern` attributes live in `lib/patterns.ts` and are tested compiled with the `v` flag, as browsers compile
+  them. Number fields are text inputs with `inputMode`, because `type="number"` rejects Bangla digits.
+- **Two languages.** Bangla is the default; English is one click away in the header, and the choice is kept in the
+  `lr_lang` cookie so the server renders the right language from the first byte. Dictionaries (`lib/i18n/en.ts`,
+  `bn.ts`) share one type, so a missing translation fails the build. Server components call `getI18n()`; client
+  components call `useI18n()`, and only the locale crosses the server/client boundary. Numbers, dates (in
+  `Asia/Dhaka`), the Bangla calendar date, taka amounts with lakh/crore grouping, fiscal years and areas are formatted
+  by one `Formatter`, deterministically, so server and browser render the same text and hydration never disagrees.
+- **API errors in Bangla.** The API answers in English with a stable `code`; the web app shows the Bangla message
+  for that code (`bn.errors.codes`, which covers every code the API and the contract can raise) and the API's own
+  message in English.
 
 ## Errors
 

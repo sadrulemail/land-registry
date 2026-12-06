@@ -5,15 +5,17 @@ import { useRouter } from 'next/navigation';
 import { type FormEvent, useState, useTransition } from 'react';
 import { Button, Field, FormError, Input } from '@/components/ui';
 import { api, errorMessage } from '@/lib/client-api';
-import type { Session } from '@/lib/types';
+import { useI18n } from '@/lib/i18n/client';
+import type { Role, Session } from '@/lib/types';
 
 export interface DemoAccount {
   email: string;
   name: string;
-  role: string;
+  role: Role;
 }
 
 export function LoginForm({ next, demoAccounts }: { next: string; demoAccounts: DemoAccount[] }) {
+  const { t } = useI18n();
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -29,7 +31,7 @@ export function LoginForm({ next, demoAccounts }: { next: string; demoAccounts: 
         router.replace(next);
         router.refresh();
       } catch (caught) {
-        setError(errorMessage(caught));
+        setError(errorMessage(caught, t));
       }
     });
   }
@@ -37,7 +39,7 @@ export function LoginForm({ next, demoAccounts }: { next: string; demoAccounts: 
   return (
     <>
       <form onSubmit={onSubmit} className="space-y-4">
-        <Field label="Email" htmlFor="email">
+        <Field label={t.login.email} htmlFor="email">
           <Input
             id="email"
             type="email"
@@ -48,7 +50,7 @@ export function LoginForm({ next, demoAccounts }: { next: string; demoAccounts: 
             onChange={(event) => setEmail(event.target.value)}
           />
         </Field>
-        <Field label="Password" htmlFor="password">
+        <Field label={t.login.password} htmlFor="password">
           <Input
             id="password"
             type="password"
@@ -61,21 +63,15 @@ export function LoginForm({ next, demoAccounts }: { next: string; demoAccounts: 
         </Field>
         <Button type="submit" loading={pending} className="w-full">
           {!pending && <LogIn className="h-4 w-4" aria-hidden />}
-          Sign in
+          {t.common.signIn}
         </Button>
         <FormError message={error} />
       </form>
 
       {demoAccounts.length > 0 && (
         <div className="mt-6 border-t border-stone-100 pt-4">
-          <p className="text-xs font-semibold tracking-wide text-stone-500 uppercase">
-            Demo accounts · development only
-          </p>
-          <p className="mt-1 text-xs text-stone-500">
-            Choose one to fill in the email. The password is{' '}
-            <code className="font-mono">SEED_USER_PASSWORD</code> in your{' '}
-            <code className="font-mono">.env</code>.
-          </p>
+          <p className="text-xs font-semibold tracking-wide text-stone-500 uppercase">{t.login.demoTitle}</p>
+          <p className="mt-1 text-xs text-stone-500">{t.login.demoText('SEED_USER_PASSWORD', '.env')}</p>
           <ul className="mt-3 grid gap-1">
             {demoAccounts.map((account) => (
               <li key={account.email}>
@@ -88,7 +84,7 @@ export function LoginForm({ next, demoAccounts }: { next: string; demoAccounts: 
                     <span className="block truncate font-medium text-stone-800">{account.name}</span>
                     <span className="block truncate text-xs text-stone-500">{account.email}</span>
                   </span>
-                  <span className="shrink-0 text-xs text-stone-500">{account.role}</span>
+                  <span className="shrink-0 text-xs text-stone-500">{t.enums.role[account.role]}</span>
                 </button>
               </li>
             ))}

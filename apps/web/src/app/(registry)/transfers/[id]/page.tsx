@@ -18,6 +18,7 @@ import { LegalNotice } from '@/components/legal-notice';
 import { PartyFlow } from '@/components/transfer-summary';
 import {
   Alert,
+  ButtonLink,
   Card,
   CardHeader,
   DetailList,
@@ -26,9 +27,12 @@ import {
   cx,
   linkClass,
 } from '@/components/ui';
-import { formatDate, formatDateTime, formatMoney, humanize, plural } from '@/lib/format';
+import type { Formatter } from '@/lib/format';
+import { type Dictionary, partyName } from '@/lib/i18n/dictionaries';
+import { getI18n } from '@/lib/i18n/server';
 import { isUuid } from '@/lib/navigation';
 import { can } from '@/lib/permissions';
+import { plotPlace, plotTitle } from '@/lib/plot';
 import { apiGet, requireMe } from '@/lib/server-api';
 import type { Me, Transfer } from '@/lib/types';
 import { TransferActions } from './transfer-actions';
@@ -40,7 +44,8 @@ const getTransfer = cache(async (id: string) => {
 
 export async function generateMetadata({ params }: PageProps<'/transfers/[id]'>): Promise<Metadata> {
   const transfer = await getTransfer((await params).id);
-  return { title: `Transfer #${transfer.onchainId}` };
+  const { t, f } = await getI18n();
+  return { title: t.transfers.number(f.digits(transfer.onchainId)) };
 }
 
 /** What the signed-in user may do next; the API re-checks every rule when the action is sent. */
@@ -64,7 +69,9 @@ function availableActions(me: Me, transfer: Transfer) {
 
 export default async function TransferPage({ params }: PageProps<'/transfers/[id]'>) {
   const { id } = await params;
-  const [me, transfer] = await Promise.all([requireMe(), getTransfer(id)]);
+  const [me, transfer, { t, f, locale }] = await Promise.all([requireMe(), getTransfer(id), getI18n()]);
+  const from = partyName(transfer.from, locale);
+  const to = partyName(transfer.to, locale);
   const actions = availableActions(me, transfer);
   const approvalsLeft = Math.max(0, transfer.approvalsRequired - transfer.approvals.length);
   const showActions = actions.canApprove || actions.canFinalize || actions.canCancel;
@@ -72,72 +79,98 @@ export default async function TransferPage({ params }: PageProps<'/transfers/[id
   return (
     <>
       <PageHeader
-        back={{ href: '/transfers', label: 'Transfers' }}
-        eyebrow={`Transfer #${transfer.onchainId}`}
+        back={{ href: '/transfers', label: t.nav.transfers }}
+        eyebrow={`${t.transfers.number(f.digits(transfer.onchainId))} · ${t.enums.instrumentType[transfer.instrumentType]}`}
         title={
           <span className="flex">
-            <PartyFlow from={transfer.from.displayName} to={transfer.to.displayName} />
+            <PartyFlow from={from} to={to} toLabel={t.common.to} />
           </span>
         }
         description={
           <>
             <Link href={`/parcels/${transfer.parcel.id}`} className={linkClass}>
-              {transfer.parcel.jurisdiction} · {transfer.parcel.titleNumber}
+              {plotTitle(transfer.parcel, t, f)}
             </Link>{' '}
-            — {transfer.parcel.address}
+            — {plotPlace(transfer.parcel, t, f)}
           </>
         }
-        actions={<TransferStatusBadge status={transfer.status} />}
+        actions={
+          <TransferStatusBadge status={transfer.status} label={t.enums.transferStatus[transfer.status]} />
+        }
       />
 
-      <Progress transfer={transfer} />
+      <Progress transfer={transfer} t={t} f={f} />
 
       {transfer.status === 'CANCELLED' && (
         <Alert
           tone="info"
-          title={`Cancelled — ${humanize(transfer.cancelReason ?? 'OTHER')}`}
+          title={t.transfer.cancelledTitle(t.enums.cancelReason[transfer.cancelReason ?? 'OTHER'])}
           className="mt-6"
         >
-          {transfer.cancelNote ?? 'No note was given.'} The parcel stayed with {transfer.from.displayName}.
+          {transfer.cancelNote ?? t.transfer.noNote} {t.transfer.stayedWith(from)}
         </Alert>
       )}
       {transfer.status === 'COMPLETED' && (
-        <Alert tone="success" title="Recorded on the ledger" className="mt-6">
-          From {formatDate(transfer.completionDate)} the register records {transfer.to.displayName} as owner.
-          The ledger recorded the change on {formatDateTime(transfer.closedAt)}.
+        <Alert
+          tone="success"
+          title={t.transfer.recordedTitle}
+          className="mt-6"
+          action={
+            <ButtonLink href={`/parcels/${transfer.parcel.id}`} variant="secondary" size="sm">
+              {t.landRecords.mutationTitle}
+            </ButtonLink>
+          }
+        >
+          {t.transfer.recordedText(f.date(transfer.completionDate), to, f.dateTime(transfer.closedAt))}{' '}
+          {t.transfer.mutationReminder}
         </Alert>
       )}
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <div className="min-w-0 space-y-6">
           <Card>
-            <CardHeader icon={FileText} title="Conveyance" />
+            <CardHeader icon={FileText} title={t.transfer.conveyanceTitle} />
             <DetailList
               items={[
                 {
-                  label: 'From',
+                  label: t.transfer.from,
                   value: (
                     <Link href={`/parties/${transfer.from.id}`} className={linkClass}>
-                      {transfer.from.displayName}
+                      {from}
                     </Link>
                   ),
                 },
                 {
-                  label: 'To',
+                  label: t.transfer.to,
                   value: (
                     <Link href={`/parties/${transfer.to.id}`} className={linkClass}>
-                      {transfer.to.displayName}
+                      {to}
                     </Link>
                   ),
                 },
+                { label: t.transfer.instrument, value: t.enums.instrumentType[transfer.instrumentType] },
                 {
-                  label: 'Completion date',
-                  value: formatDate(transfer.completionDate),
-                  hint: 'The legal date in the deed.',
+                  label: t.transfer.registration,
+                  value:
+                    transfer.instrumentNumber && transfer.instrumentYear && transfer.issuingOffice
+                      ? t.report.instrumentReference(
+                          f.digits(transfer.instrumentNumber),
+                          f.digits(transfer.instrumentYear),
+                          transfer.issuingOffice,
+                        )
+                      : '—',
                 },
-                { label: 'Consideration', value: formatMoney(transfer.consideration, transfer.currency) },
                 {
-                  label: 'Deed',
+                  label: t.transfer.completionDate,
+                  value: f.date(transfer.completionDate),
+                  hint: t.transfer.completionHint,
+                },
+                {
+                  label: t.transfer.consideration,
+                  value: f.money(transfer.consideration, transfer.currency),
+                },
+                {
+                  label: t.transfer.deedFile,
                   value: (
                     <span className="flex flex-col gap-1">
                       <a
@@ -146,14 +179,14 @@ export default async function TransferPage({ params }: PageProps<'/transfers/[id
                       >
                         <Download className="h-3.5 w-3.5" aria-hidden /> {transfer.deed.fileName}
                       </a>
-                      <Hash value={transfer.deed.sha256} keep={8} label="Copy fingerprint" />
+                      <Hash value={transfer.deed.sha256} keep={8} label={t.common.copyFingerprint} />
                     </span>
                   ),
                 },
                 {
-                  label: 'Initiated by',
+                  label: t.transfer.initiatedBy,
                   value: `${transfer.initiatedBy.name}, ${transfer.initiatedBy.organizationName}`,
-                  hint: formatDateTime(transfer.createdAt),
+                  hint: f.dateTime(transfer.createdAt),
                 },
               ]}
             />
@@ -162,11 +195,11 @@ export default async function TransferPage({ params }: PageProps<'/transfers/[id
           <Card>
             <CardHeader
               icon={UserCheck}
-              title="Registrar approvals"
+              title={t.transfer.approvalsTitle}
               description={
                 transfer.approvalsRequired === 1
-                  ? 'One registrar approval is needed. The initiator cannot approve.'
-                  : `${plural(transfer.approvalsRequired, 'approval')} from different registrars are needed. The initiator cannot approve.`
+                  ? t.transfer.approvalsOne
+                  : t.transfer.approvalsMany(f.count(transfer.approvalsRequired))
               }
             />
             <ol className="divide-y divide-stone-100">
@@ -179,17 +212,17 @@ export default async function TransferPage({ params }: PageProps<'/transfers/[id
                     <CircleCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" aria-hidden />
                     <div>
                       <p className="font-medium text-stone-900">
-                        {index + 1}. {approval.approverName}
+                        {f.count(index + 1)}. {approval.approverName}
                       </p>
-                      <p className="text-xs text-stone-500">{formatDateTime(approval.createdAt)}</p>
+                      <p className="text-xs text-stone-500">{f.dateTime(approval.createdAt)}</p>
                     </div>
                   </div>
                   <div className="flex flex-col items-end gap-0.5 text-xs text-stone-500">
                     <span className="inline-flex items-center gap-1">
-                      signer <Hash value={approval.approverAddress} keep={4} />
+                      {t.common.signer} <Hash value={approval.approverAddress} keep={4} />
                     </span>
                     <span className="inline-flex items-center gap-1">
-                      tx <Hash value={approval.txHash} keep={4} label="Copy transaction" />
+                      {t.common.tx} <Hash value={approval.txHash} keep={4} label={t.common.copyTransaction} />
                     </span>
                   </div>
                 </li>
@@ -201,11 +234,11 @@ export default async function TransferPage({ params }: PageProps<'/transfers/[id
                     className="flex items-center gap-3 px-5 py-3 text-sm text-stone-500"
                   >
                     <CircleDashed className="h-4 w-4 shrink-0" aria-hidden />
-                    {transfer.approvals.length + index + 1}. Awaiting a registrar
+                    {f.count(transfer.approvals.length + index + 1)}. {t.transfer.awaitingRegistrar}
                   </li>
                 ))}
               {transfer.approvals.length === 0 && transfer.status !== 'PENDING' && (
-                <li className="px-5 py-3 text-sm text-stone-500">No approvals were given.</li>
+                <li className="px-5 py-3 text-sm text-stone-500">{t.transfer.noApprovals}</li>
               )}
             </ol>
           </Card>
@@ -222,25 +255,23 @@ export default async function TransferPage({ params }: PageProps<'/transfers/[id
             />
           )}
           {actions.approvedByMe && transfer.status === 'PENDING' && (
-            <Alert tone="info">
-              You have approved this transfer. Another registrar must give the remaining approval.
-            </Alert>
+            <Alert tone="info">{t.transfer.approvedByYou}</Alert>
           )}
 
           <Card>
-            <CardHeader icon={FingerprintPattern} title="Ledger record" />
+            <CardHeader icon={FingerprintPattern} title={t.transfer.ledgerTitle} />
             <DetailList
               items={[
-                { label: 'Ledger transfer id', value: `#${transfer.onchainId}` },
+                { label: t.transfer.ledgerTransferId, value: `#${transfer.onchainId}` },
                 {
-                  label: 'Initiation',
-                  value: <Hash value={transfer.initiatedTxHash} keep={6} label="Copy transaction" />,
+                  label: t.transfer.initiation,
+                  value: <Hash value={transfer.initiatedTxHash} keep={6} label={t.common.copyTransaction} />,
                 },
                 {
-                  label: transfer.status === 'CANCELLED' ? 'Cancellation' : 'Completion',
-                  value: <Hash value={transfer.closingTxHash} keep={6} label="Copy transaction" />,
+                  label: transfer.status === 'CANCELLED' ? t.transfer.cancellation : t.transfer.completion,
+                  value: <Hash value={transfer.closingTxHash} keep={6} label={t.common.copyTransaction} />,
                 },
-                { label: 'Recorded', value: formatDateTime(transfer.closedAt) },
+                { label: t.transfer.recorded, value: f.dateTime(transfer.closedAt) },
               ]}
             />
           </Card>
@@ -260,17 +291,17 @@ const STEP_ICONS: Record<StepState, { icon: LucideIcon; className: string }> = {
   cancelled: { icon: CircleX, className: 'text-stone-500' },
 };
 
-function Progress({ transfer }: { transfer: Transfer }) {
+function Progress({ transfer, t, f }: { transfer: Transfer; t: Dictionary; f: Formatter }) {
   const approvals = transfer.approvals.length;
   const steps: { label: string; detail: string; state: StepState }[] = [
     {
-      label: 'Initiated',
-      detail: `${formatDate(transfer.createdAt)} by ${transfer.initiatedBy.name}`,
+      label: t.transfer.stepInitiated,
+      detail: t.transfer.stepInitiatedDetail(f.date(transfer.createdAt), transfer.initiatedBy.name),
       state: 'done',
     },
     {
-      label: 'Registrar approvals',
-      detail: `${approvals} of ${transfer.approvalsRequired}`,
+      label: t.transfer.stepApprovals,
+      detail: t.transfer.stepApprovalsDetail(f.count(approvals), f.count(transfer.approvalsRequired)),
       state:
         transfer.status === 'PENDING'
           ? 'current'
@@ -279,10 +310,10 @@ function Progress({ transfer }: { transfer: Transfer }) {
             : 'upcoming',
     },
     transfer.status === 'CANCELLED'
-      ? { label: 'Cancelled', detail: formatDate(transfer.closedAt), state: 'cancelled' }
+      ? { label: t.transfer.stepCancelled, detail: f.date(transfer.closedAt), state: 'cancelled' }
       : {
-          label: 'Recorded on the ledger',
-          detail: transfer.status === 'COMPLETED' ? formatDate(transfer.closedAt) : 'After the last approval',
+          label: t.transfer.stepRecorded,
+          detail: transfer.status === 'COMPLETED' ? f.date(transfer.closedAt) : t.transfer.afterLastApproval,
           state: transfer.status === 'COMPLETED' ? 'done' : 'upcoming',
         },
   ];
@@ -290,7 +321,7 @@ function Progress({ transfer }: { transfer: Transfer }) {
   return (
     <Card>
       <ol
-        aria-label="Progress"
+        aria-label={t.transfer.progress}
         className="grid divide-y divide-stone-100 sm:grid-cols-3 sm:divide-x sm:divide-y-0"
       >
         {steps.map((step) => {

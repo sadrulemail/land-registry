@@ -22,6 +22,27 @@ export enum TransferStatus {
   Cancelled = 'CANCELLED',
 }
 
+/** The legal instrument behind a transfer, in Bangladeshi practice. */
+export enum InstrumentType {
+  /** Sale deed (saf kabala). */
+  Sale = 'SALE',
+  /** Gift deed (heba / danpatra). */
+  Gift = 'GIFT',
+  HebaBilEwaz = 'HEBA_BIL_EWAZ',
+  /** Exchange deed (ewaz badal). */
+  Exchange = 'EXCHANGE',
+  /** Partition deed (bontonnama). */
+  Partition = 'PARTITION',
+  /** Succession, evidenced by a succession (warish) certificate. */
+  Inheritance = 'INHERITANCE',
+  CourtDecree = 'COURT_DECREE',
+  /** Settlement of khas land by the Government. */
+  GovernmentSettlement = 'GOVERNMENT_SETTLEMENT',
+  Auction = 'AUCTION',
+  Waqf = 'WAQF',
+  Other = 'OTHER',
+}
+
 export enum CancelReason {
   Withdrawn = 'WITHDRAWN',
   Disputed = 'DISPUTED',
@@ -65,6 +86,21 @@ export class Transfer {
   @ManyToOne(() => RegistryDocument)
   @JoinColumn({ name: 'deed_document_id' })
   deedDocument: Relation<RegistryDocument>;
+
+  @Column({ name: 'instrument_type', type: 'enum', enum: InstrumentType, enumName: 'instrument_type' })
+  instrumentType: InstrumentType;
+
+  /** Deed number at the sub-registry office, or the decree, case or certificate number. */
+  @Column({ name: 'instrument_number', type: 'varchar', length: 40, nullable: true })
+  instrumentNumber: string | null;
+
+  /** Year the deed was registered (deed numbers restart every year) or the decree was given. */
+  @Column({ name: 'instrument_year', type: 'smallint', nullable: true })
+  instrumentYear: number | null;
+
+  /** The sub-registry office, court or office that issued the instrument. */
+  @Column({ name: 'issuing_office', type: 'text', nullable: true })
+  issuingOffice: string | null;
 
   @Column({
     type: 'enum',

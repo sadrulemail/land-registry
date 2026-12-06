@@ -1,21 +1,19 @@
 import type { Metadata } from 'next';
 import { LegalNotice } from '@/components/legal-notice';
 import { PageHeader } from '@/components/ui';
+import { getI18n } from '@/lib/i18n/server';
 import { VerifyDocument } from './verify-document';
 
-export const metadata: Metadata = {
-  title: 'Verify a document',
-  description: 'Check whether a file is exactly the document recorded in the land registry.',
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getI18n();
+  return { title: t.verify.title, description: t.verify.metaDescription };
+}
 
-export default function VerifyPage() {
+export default async function VerifyPage() {
+  const { t } = await getI18n();
   return (
     <div className="mx-auto max-w-3xl">
-      <PageHeader
-        eyebrow="Public verification"
-        title="Verify a document"
-        description="Check whether a deed, survey or other file is exactly the one recorded in the registry. The file is fingerprinted in your browser and never leaves your device; only its SHA-256 fingerprint is looked up."
-      />
+      <PageHeader eyebrow={t.verify.eyebrow} title={t.verify.title} description={t.verify.description} />
       <VerifyDocument />
       <LegalNotice className="mt-8" />
     </div>

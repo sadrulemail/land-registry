@@ -171,7 +171,14 @@ export class DocumentsService {
               anchoredAt: document.anchoredAt,
               anchoredTxHash: document.anchoredTxHash,
               anchoredBlock: document.anchoredBlock,
-              parcel: { jurisdiction: parcel.jurisdiction, titleNumber: parcel.titleNumber },
+              parcel: {
+                districtCode: parcel.districtCode,
+                upazila: parcel.upazila,
+                mouza: parcel.mouza,
+                jlNumber: parcel.jlNumber,
+                surveyType: parcel.surveyType,
+                dagNumber: parcel.dagNumber,
+              },
             }
           : null,
       legalNotice: LEGAL_NOTICE,

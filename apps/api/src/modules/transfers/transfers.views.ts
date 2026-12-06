@@ -1,5 +1,6 @@
 import { type PartySummaryView, toPartySummary } from '../parties/parties.views';
-import type { CancelReason, Transfer, TransferStatus } from './transfer.entity';
+import type { SurveyType } from '@landreg/contracts';
+import type { CancelReason, InstrumentType, Transfer, TransferStatus } from './transfer.entity';
 
 export class TransferApprovalView {
   approverId: string;
@@ -11,8 +12,14 @@ export class TransferApprovalView {
 
 export class TransferParcelView {
   id: string;
-  jurisdiction: string;
-  titleNumber: string;
+  districtCode: string;
+  upazila: string;
+  mouza: string;
+  jlNumber: number;
+  surveyType: SurveyType;
+  dagNumber: string;
+  khatianNumber: string;
+  plotKey: string;
   address: string;
 }
 
@@ -37,6 +44,10 @@ export class TransferView {
   from: PartySummaryView;
   to: PartySummaryView;
   deed: TransferDeedView;
+  instrumentType: InstrumentType;
+  instrumentNumber: string | null;
+  instrumentYear: number | null;
+  issuingOffice: string | null;
   consideration: number | null;
   currency: string | null;
   completionDate: string;
@@ -60,8 +71,14 @@ export function toTransferView(transfer: Transfer): TransferView {
     status: transfer.status,
     parcel: {
       id: transfer.parcel.id,
-      jurisdiction: transfer.parcel.jurisdiction,
-      titleNumber: transfer.parcel.titleNumber,
+      districtCode: transfer.parcel.districtCode,
+      upazila: transfer.parcel.upazila,
+      mouza: transfer.parcel.mouza,
+      jlNumber: transfer.parcel.jlNumber,
+      surveyType: transfer.parcel.surveyType,
+      dagNumber: transfer.parcel.dagNumber,
+      khatianNumber: transfer.parcel.khatianNumber,
+      plotKey: transfer.parcel.plotKey,
       address: transfer.parcel.address,
     },
     from: toPartySummary(transfer.fromParty),
@@ -71,6 +88,10 @@ export function toTransferView(transfer: Transfer): TransferView {
       fileName: transfer.deedDocument.fileName,
       sha256: transfer.deedDocument.sha256,
     },
+    instrumentType: transfer.instrumentType,
+    instrumentNumber: transfer.instrumentNumber,
+    instrumentYear: transfer.instrumentYear,
+    issuingOffice: transfer.issuingOffice,
     consideration: transfer.consideration,
     currency: transfer.currency,
     completionDate: transfer.completionDate,

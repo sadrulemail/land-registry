@@ -1,16 +1,28 @@
+import type { SurveyType } from '@landreg/contracts';
+import type { LandTaxStatus, MutationState } from '../land-records/land-record-status';
 import { type PartySummaryView, toPartySummary } from '../parties/parties.views';
 import type { OwnershipRecord, OwnershipSource } from './ownership-record.entity';
 import type { LandUse, Parcel } from './parcel.entity';
 
 export class ParcelView {
   id: string;
-  jurisdiction: string;
-  titleNumber: string;
+  /** ISO 3166-2:BD district code. */
+  districtCode: string;
+  upazila: string;
+  mouza: string;
+  jlNumber: number;
+  surveyType: SurveyType;
+  dagNumber: string;
+  khatianNumber: string;
+  /** Canonical identity text; `onchainId` is its keccak256. */
+  plotKey: string;
   /** The parcel's id on the ledger. */
   onchainId: string;
   address: string;
-  areaSqM: number;
+  /** Area in decimals (shotok). */
+  areaDecimals: number;
   landUse: LandUse;
+  landClass: string | null;
   currentOwner: PartySummaryView;
   metadataHash: string;
   registeredTxHash: string;
@@ -20,11 +32,23 @@ export class ParcelView {
   updatedAt: Date;
 }
 
+/** Where the parcel's Bangladeshi land records stand. */
+export class LandRecordSummaryView {
+  /** Whether the khatian names the current owner (mutation / namjari). */
+  mutation: MutationState;
+  openMutationId: string | null;
+  landTax: LandTaxStatus;
+  activeEncumbrances: number;
+  /** Active encumbrances that stop transfers. */
+  blockingEncumbrances: number;
+}
+
 export class ParcelDetailView extends ParcelView {
   /** Date the current owner's title began. */
   ownedSince: string | null;
   pendingTransferId: string | null;
   documentCount: number;
+  records: LandRecordSummaryView;
 }
 
 export class OwnershipRecordView {
@@ -69,12 +93,19 @@ export class IntegrityReportView {
 export function toParcelView(parcel: Parcel): ParcelView {
   return {
     id: parcel.id,
-    jurisdiction: parcel.jurisdiction,
-    titleNumber: parcel.titleNumber,
+    districtCode: parcel.districtCode,
+    upazila: parcel.upazila,
+    mouza: parcel.mouza,
+    jlNumber: parcel.jlNumber,
+    surveyType: parcel.surveyType,
+    dagNumber: parcel.dagNumber,
+    khatianNumber: parcel.khatianNumber,
+    plotKey: parcel.plotKey,
     onchainId: parcel.onchainId,
     address: parcel.address,
-    areaSqM: parcel.areaSqM,
+    areaDecimals: parcel.areaDecimals,
     landUse: parcel.landUse,
+    landClass: parcel.landClass,
     currentOwner: toPartySummary(parcel.currentOwner),
     metadataHash: parcel.metadataHash,
     registeredTxHash: parcel.registeredTxHash,

@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
@@ -14,6 +15,11 @@ export function notFound(what: string): NotFoundException {
 
 export function badRequest(code: string, message: string): BadRequestException {
   return new BadRequestException({ code, message });
+}
+
+/** The caller's role may not do this, whatever the record. */
+export function forbidden(code: string, message: string): ForbiddenException {
+  return new ForbiddenException({ code, message });
 }
 
 /** The request clashes with the current state of a record (duplicate, already closed, still in use). */

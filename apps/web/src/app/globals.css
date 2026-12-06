@@ -1,8 +1,8 @@
 @import 'tailwindcss';
 
 @theme {
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-  --font-serif: var(--font-serif-face), ui-serif, Georgia, serif;
+  --font-sans: var(--font-inter), var(--font-bangla), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-serif-face), var(--font-bangla-serif), ui-serif, Georgia, serif;
   --font-mono: var(--font-mono-face), ui-monospace, SFMono-Regular, monospace;
 
   /* Registry green: the accent for primary actions and the header. */
@@ -29,6 +29,11 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Letter-spacing pulls apart the joined letters of Bangla words, so Bangla pages are set without it. */
+:lang(bn) [class*='tracking-'] {
+  letter-spacing: normal;
+}
+
 ::selection {
   background: var(--color-brand-200);
 }
@@ -36,6 +41,13 @@ body {
 :focus-visible {
   outline: 2px solid var(--color-brand-600);
   outline-offset: 2px;
+}
+
+/* Printed reports (title search) on plain paper, without the app's chrome. */
+@media print {
+  body {
+    background: white;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

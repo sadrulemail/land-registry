@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { getI18n } from '@/lib/i18n/server';
 import { cx } from './ui';
 
 export function BrandMark({ className }: { className?: string }) {
@@ -11,7 +12,8 @@ export function BrandMark({ className }: { className?: string }) {
   );
 }
 
-export function Brand({ tone = 'light' }: { tone?: 'light' | 'dark' }) {
+export async function Brand({ tone = 'light' }: { tone?: 'light' | 'dark' }) {
+  const { t } = await getI18n();
   return (
     <Link href="/" className="flex shrink-0 items-center gap-2.5">
       <BrandMark />
@@ -22,10 +24,10 @@ export function Brand({ tone = 'light' }: { tone?: 'light' | 'dark' }) {
             tone === 'light' ? 'text-white' : 'text-stone-900',
           )}
         >
-          Land Registry Ledger
+          {t.meta.appName}
         </span>
         <span className={cx('block text-[11px]', tone === 'light' ? 'text-brand-200' : 'text-stone-500')}>
-          Ownership evidence &amp; audit trail
+          {t.meta.tagline}
         </span>
       </span>
     </Link>

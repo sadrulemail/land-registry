@@ -1,5 +1,5 @@
 import { Role } from '../../common/auth/role';
-import { TransferStatus } from './transfer.entity';
+import { InstrumentType, TransferStatus } from './transfer.entity';
 
 /**
  * Business rules for transfers, checked before any ledger transaction is sent. The contract enforces the
@@ -11,6 +11,31 @@ export interface PolicyProblem {
   message: string;
 }
 
+/**
+ * Instruments that take effect only once registered at a sub-registry office (Registration Act, 1908), so a
+ * transfer citing one must give the deed number, year and office.
+ */
+export const REGISTERED_INSTRUMENTS: readonly InstrumentType[] = [
+  InstrumentType.Sale,
+  InstrumentType.Gift,
+  InstrumentType.HebaBilEwaz,
+  InstrumentType.Exchange,
+  InstrumentType.Partition,
+  InstrumentType.Waqf,
+];
+
+export interface InstrumentFacts {
+  type: InstrumentType;
+  number?: string;
+  year?: number;
+  office?: string;
+}
+
+const ENCUMBRANCE_BLOCKS: PolicyProblem = {
+  code: 'ENCUMBRANCE_BLOCKS_TRANSFER',
+  message: 'An active encumbrance on this parcel stops any transfer until a registrar records its release.',
+};
+
 export interface InitiationFacts {
   parcelId: string;
   currentOwnerId: string;
@@ -18,6 +43,9 @@ export interface InitiationFacts {
   deed: { parcelId: string; docType: string };
   deedAlreadyUsed: boolean;
   hasPendingTransfer: boolean;
+  /** An active encumbrance marked as blocking transfers. */
+  blockingEncumbrance: boolean;
+  instrument: InstrumentFacts;
   /** YYYY-MM-DD dates compare correctly as strings. */
   completionDate: string;
   ownedSince: string;
@@ -33,6 +61,7 @@ export function initiationProblem(facts: InitiationFacts): PolicyProblem | null 
       message: 'This parcel already has a pending transfer. Complete or cancel it first.',
     };
   }
+  if (facts.blockingEncumbrance) return ENCUMBRANCE_BLOCKS;
   if (facts.toPartyId === facts.currentOwnerId) {
     return { code: 'SAME_OWNER', message: 'The parcel is already recorded against this party.' };
   }
@@ -60,11 +89,34 @@ export function initiationProblem(facts: InitiationFacts): PolicyProblem | null 
       message: 'Give the consideration and its currency together.',
     };
   }
+  return instrumentProblem(facts.instrument, facts.today);
+}
+
+/** The deed number, year and office go together, and registered instruments must have them. */
+export function instrumentProblem(instrument: InstrumentFacts, today: string): PolicyProblem | null {
+  const given = [instrument.number, instrument.year, instrument.office].filter((part) => part !== undefined);
+  if (given.length > 0 && given.length < 3) {
+    return {
+      code: 'INSTRUMENT_REFERENCE_INCOMPLETE',
+      message: 'Give the instrument number, its year and the issuing office together.',
+    };
+  }
+  if (given.length === 0 && REGISTERED_INSTRUMENTS.includes(instrument.type)) {
+    return {
+      code: 'DEED_REGISTRATION_REQUIRED',
+      message:
+        'This instrument must be registered: give the deed number, its year and the sub-registry office.',
+    };
+  }
+  if (instrument.year !== undefined && instrument.year > Number(today.slice(0, 4))) {
+    return { code: 'INSTRUMENT_YEAR_IN_FUTURE', message: 'The instrument year cannot be in the future.' };
+  }
   return null;
 }
 
 export interface ApprovalFacts {
   status: TransferStatus;
+  blockingEncumbrance: boolean;
   initiatorAddress: string | null;
   approverAddress: string;
   approvedBy: readonly string[];
@@ -74,6 +126,7 @@ export function approvalProblem(facts: ApprovalFacts): PolicyProblem | null {
   if (facts.status !== TransferStatus.Pending) {
     return { code: 'TRANSFER_NOT_PENDING', message: 'This transfer is no longer pending.' };
   }
+  if (facts.blockingEncumbrance) return ENCUMBRANCE_BLOCKS;
   const approver = facts.approverAddress.toLowerCase();
   if (facts.initiatorAddress?.toLowerCase() === approver) {
     return {
@@ -91,10 +144,12 @@ export function finalizationProblem(
   status: TransferStatus,
   approvals: number,
   required: number,
+  blockingEncumbrance: boolean,
 ): PolicyProblem | null {
   if (status !== TransferStatus.Pending) {
     return { code: 'TRANSFER_NOT_PENDING', message: 'This transfer is no longer pending.' };
   }
+  if (blockingEncumbrance) return ENCUMBRANCE_BLOCKS;
   if (approvals < required) {
     return {
       code: 'APPROVALS_OUTSTANDING',

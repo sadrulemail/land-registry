@@ -11,6 +11,7 @@ import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { ChainModule } from './modules/chain/chain.module';
 import { DocumentsModule } from './modules/documents/documents.module';
+import { LandRecordsModule } from './modules/land-records/land-records.module';
 import { ParcelsModule } from './modules/parcels/parcels.module';
 import { PartiesModule } from './modules/parties/parties.module';
 import { StorageModule } from './modules/storage/storage.module';
@@ -49,6 +50,7 @@ import { UsersModule } from './modules/users/users.module';
     ParcelsModule,
     DocumentsModule,
     TransfersModule,
+    LandRecordsModule,
     SystemModule,
   ],
   providers: [

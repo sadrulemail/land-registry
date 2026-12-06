@@ -40,9 +40,18 @@ export function asciiToBytes32(text: string): Hex {
   return stringToHex(text, { size: 32 });
 }
 
-/** On-chain parcel id: keccak256 of "JURISDICTION:TITLE", both normalised to upper case. */
-export function parcelOnchainId(jurisdiction: string, titleNumber: string): Hex {
-  return keccak256(stringToHex(`${jurisdiction.trim().toUpperCase()}:${titleNumber.trim().toUpperCase()}`));
+/** On-chain parcel id: keccak256 of the parcel's canonical plot key (see parcels/parcel-metadata.ts). */
+export function parcelOnchainId(plotKey: string): Hex {
+  return keccak256(stringToHex(plotKey));
+}
+
+/**
+ * Keyed hash of an identity document number, so the registry can find a duplicate NID without being able to
+ * search by it: HMAC-SHA256 under the party pepper, with the type as a prefix so equal numbers of different
+ * types never collide.
+ */
+export function identityIndex(pepper: string, type: string, normalizedNumber: string): string {
+  return createHmac('sha256', pepper).update(`identity:${type}:${normalizedNumber}`).digest('hex');
 }
 
 /**

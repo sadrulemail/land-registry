@@ -6,7 +6,7 @@ import { Hash } from '@/components/hash';
 import { Button, Field, FormError, Input, Select, Textarea } from '@/components/ui';
 import { api } from '@/lib/client-api';
 import { sha256Hex } from '@/lib/file-hash';
-import { humanize } from '@/lib/format';
+import { useI18n } from '@/lib/i18n/client';
 import type { DocumentType, RegistryDocument } from '@/lib/types';
 import { useSubmit } from '@/lib/use-submit';
 
@@ -19,6 +19,7 @@ export function UploadDocument({
   parcelId: string;
   documentTypes: DocumentType[];
 }) {
+  const { t } = useI18n();
   const formRef = useRef<HTMLFormElement>(null);
   const [fingerprint, setFingerprint] = useState<string | null>(null);
   const { pending, error, setError, submit } = useSubmit();
@@ -30,7 +31,7 @@ export function UploadDocument({
     try {
       setFingerprint(await sha256Hex(file));
     } catch {
-      setError('This browser could not read the file.');
+      setError(t.errors.fileUnreadable);
     }
   }
 
@@ -49,14 +50,14 @@ export function UploadDocument({
     <details className="group border-t border-stone-100">
       <summary className="flex cursor-pointer list-none items-center gap-2 px-5 py-3 text-sm font-medium text-brand-700 hover:bg-stone-50 [&::-webkit-details-marker]:hidden">
         <FileUp className="h-4 w-4" aria-hidden />
-        Record a document
+        {t.documents.record}
         <span className="ml-auto text-xs font-normal text-stone-500 group-open:hidden">
-          PDF, PNG, JPEG or TIFF
+          {t.documents.formats}
         </span>
       </summary>
       <form ref={formRef} onSubmit={onSubmit} className="space-y-4 px-5 pt-1 pb-5">
         <div className="grid gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-          <Field label="File" htmlFor="file">
+          <Field label={t.documents.file} htmlFor="file">
             <Input
               id="file"
               name="file"
@@ -67,14 +68,14 @@ export function UploadDocument({
               className="file:mr-3 file:rounded-md file:border-0 file:bg-stone-100 file:px-2.5 file:py-1 file:text-sm file:font-medium file:text-stone-700"
             />
           </Field>
-          <Field label="Type" htmlFor="docType">
-            <Select id="docType" name="docType" required defaultValue="">
+          <Field label={t.documents.type} htmlFor="docType" hint={t.documents.deedNote}>
+            <Select id="docType" name="docType" required defaultValue="" aria-describedby="docType-hint">
               <option value="" disabled>
-                Choose…
+                {t.common.choose}
               </option>
               {documentTypes.map((type) => (
                 <option key={type} value={type}>
-                  {humanize(type)}
+                  {t.enums.documentType[type]}
                 </option>
               ))}
             </Select>
@@ -82,14 +83,14 @@ export function UploadDocument({
         </div>
         {fingerprint && (
           <p className="flex flex-wrap items-center gap-2 text-xs text-stone-600">
-            SHA-256 to be anchored: <Hash value={fingerprint} full />
+            {t.documents.toBeAnchored} <Hash value={fingerprint} full />
           </p>
         )}
         <Field
-          label="Description"
+          label={t.documents.description}
           htmlFor="description"
-          optional
-          hint="Shown to everyone who can see this parcel."
+          optional={t.common.optional}
+          hint={t.documents.descriptionHint}
         >
           <Textarea
             id="description"
@@ -99,13 +100,11 @@ export function UploadDocument({
             aria-describedby="description-hint"
           />
         </Field>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <Button type="submit" loading={pending}>
-            Store and anchor
+            {t.documents.submit}
           </Button>
-          <p className="text-xs text-stone-500">
-            The fingerprint is written to the ledger with your signing key.
-          </p>
+          <p className="text-xs text-stone-500">{t.documents.submitNote}</p>
         </div>
         <FormError message={error} />
       </form>

@@ -1,4 +1,4 @@
-import type { DocumentType } from '@landreg/contracts';
+import type { DocumentType, SurveyType } from '@landreg/contracts';
 import type { RegistryDocument } from './registry-document.entity';
 
 export class DocumentView {
@@ -25,9 +25,14 @@ export class LedgerDocumentView {
   recordedAt: Date;
 }
 
+/** The plot the document belongs to, as land records identify it. No owner details. */
 export class VerifiedParcelView {
-  jurisdiction: string;
-  titleNumber: string;
+  districtCode: string;
+  upazila: string;
+  mouza: string;
+  jlNumber: number;
+  surveyType: SurveyType;
+  dagNumber: string;
 }
 
 /** What this registry recorded about the fingerprint. Personal data is never included. */

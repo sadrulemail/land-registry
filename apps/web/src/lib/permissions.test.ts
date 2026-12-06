@@ -38,21 +38,37 @@ describe('can', () => {
     }
   });
 
-  it('keeps personal contact details from agents and auditors', () => {
-    assert.equal(can('AGENT', 'party.seeContact'), false);
-    assert.equal(can('AUDITOR', 'party.seeContact'), false);
-    assert.equal(can('CONVEYANCER', 'party.seeContact'), true);
+  it('keeps personal contact details and identity search from agents and auditors', () => {
+    for (const permission of ['party.seeContact', 'party.searchById'] as const) {
+      assert.equal(can('AGENT', permission), false);
+      assert.equal(can('AUDITOR', permission), false);
+      assert.equal(can('CONVEYANCER', permission), true);
+    }
+  });
+
+  it('mirrors the API on land records: conveyancers file, registrars decide', () => {
+    assert.equal(can('CONVEYANCER', 'mutation.apply'), true);
+    assert.equal(can('CONVEYANCER', 'mutation.decide'), false);
+    assert.equal(can('REGISTRAR', 'mutation.decide'), true);
+    assert.equal(can('CONVEYANCER', 'landTax.record'), true);
+    assert.equal(can('CONVEYANCER', 'landTax.void'), false);
+    assert.equal(can('CONVEYANCER', 'encumbrance.manage'), false);
+    assert.equal(can('REGISTRAR', 'encumbrance.manage'), true);
+    for (const permission of ['mutation.apply', 'landTax.record', 'encumbrance.manage'] as const) {
+      assert.equal(can('AGENT', permission), false, `AGENT ${permission}`);
+      assert.equal(can('AUDITOR', permission), false, `AUDITOR ${permission}`);
+    }
   });
 });
 
 describe('navFor', () => {
-  const labels = (role: Parameters<typeof navFor>[0]) => navFor(role).map((item) => item.label);
+  const keys = (role: Parameters<typeof navFor>[0]) => navFor(role).map((item) => item.key);
 
   it('shows the audit log and administration only to roles that can open them', () => {
-    assert.deepEqual(labels('AGENT'), ['Overview', 'Parcels', 'Transfers', 'Parties']);
-    assert.ok(labels('AUDITOR').includes('Audit log'));
-    assert.ok(labels('AUDITOR').includes('Administration'));
-    assert.ok(labels('REGISTRAR').includes('Audit log'));
-    assert.ok(!labels('REGISTRAR').includes('Administration'));
+    assert.deepEqual(keys('AGENT'), ['overview', 'parcels', 'transfers', 'parties']);
+    assert.ok(keys('AUDITOR').includes('audit'));
+    assert.ok(keys('AUDITOR').includes('admin'));
+    assert.ok(keys('REGISTRAR').includes('audit'));
+    assert.ok(!keys('REGISTRAR').includes('admin'));
   });
 });
