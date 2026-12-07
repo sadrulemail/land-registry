@@ -1,5 +1,7 @@
 # Land Registry Ledger
 
+[![Latest release](https://img.shields.io/github/v/release/sadrulemail/land-registry)](https://github.com/sadrulemail/land-registry/releases/latest)
+
 Land ownership history, tamper-evident document records and transfer audit trails for Bangladesh: sub-registry and
 land offices, law firms (deed writers and advocates), real estate companies and auditors. Plots are recorded the way
 Bangladeshi land records describe them (district, upazila, mouza, JL number, survey, dag and khatian), with mutation
